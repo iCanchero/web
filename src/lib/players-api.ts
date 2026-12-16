@@ -55,6 +55,24 @@ export type DeletionConfirmedResponse = {
   message: string
 }
 
+/** What anyone with a team or roster spot link can see. */
+export type TournamentInvite = {
+  /** `spot` is for one player; anyone can use a `team` link. */
+  kind: 'team' | 'spot'
+  status: 'open' | 'taken' | 'full' | 'closed'
+  teamName: string
+  /** "#rrggbb" */
+  color: string | null
+  tournament: {
+    name: string
+    clubName: string
+    startDate: string
+    endDate: string
+  }
+  playerName: string | null
+  shirtNumber: number | null
+}
+
 type BackendApiError = {
   title?: unknown
   detail?: unknown
@@ -277,6 +295,7 @@ export type PlayersApi = {
   getDeletionStatus: () => Promise<DeletionStatusResponse>
   requestAccountDeletion: () => Promise<DeletionRequestResponse>
   confirmAccountDeletion: (code: string) => Promise<DeletionConfirmedResponse>
+  getTournamentInvite: (token: string) => Promise<TournamentInvite>
 }
 
 export const playersApi: PlayersApi = {
@@ -345,6 +364,13 @@ export const playersApi: PlayersApi = {
       authenticated: true,
       body: { code: code.trim() },
     })
+  },
+
+  getTournamentInvite(token: string) {
+    return request<TournamentInvite>(
+      `tournaments/invites/${encodeURIComponent(token)}/preview`,
+      { method: 'GET' },
+    )
   },
 }
 
