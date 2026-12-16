@@ -115,6 +115,13 @@ Notes:
 - Set the variables in the hosting project's Production/Preview environment and
   deploy again for the running server to receive them.
 
+## Tournament invite links
+
+`/tournaments/invites/:token` opens the app when it's installed. Otherwise the
+server renders the team's card, with the title and description WhatsApp shows,
+from `GET players/tournaments/invites/:token/preview` at `ICAN_API_URL`. That
+API has to be reachable from the server, not only from the browser.
+
 ## Deep Link Verification Files
 
 The public, unauthenticated GET routes are:
