@@ -73,6 +73,73 @@ export type TournamentInvite = {
   shirtNumber: number | null
 }
 
+/** "HH:mm" on the real calendar day. */
+export type TournamentMatchTime = {
+  date: string
+  startTime: string
+  endTime: string
+  courtName: string
+}
+
+export type PublicTournamentTeam = {
+  id: string
+  name: string
+  color: string | null
+  withdrawn: boolean
+  players: number
+}
+
+export type PublicTournamentMatch = {
+  id: string
+  round: number
+  homeTeamId: string
+  awayTeamId: string
+  status: 'scheduled' | 'played' | 'forfeit' | 'postponed' | 'cancelled'
+  /** Null while it waits for a new court time. */
+  time: TournamentMatchTime | null
+  homeScore: number | null
+  awayScore: number | null
+  forfeitedByTeamId: string | null
+  /** It already started and the club hasn't entered the score yet. */
+  resultPending: boolean
+}
+
+export type PublicTournamentStanding = {
+  teamId: string
+  position: number
+  played: number
+  won: number
+  drawn: number
+  lost: number
+  goalsFor: number
+  goalsAgainst: number
+  points: number
+}
+
+/** A tournament whose schedule is out. Anyone can see it: no rosters, no phones. */
+export type PublicTournament = {
+  id: string
+  name: string
+  description: string | null
+  sportKey: string
+  status: 'published' | 'cancelled'
+  club: {
+    name: string
+    slug: string
+    logoUrl: string | null
+    address: string
+    mapsLink: string | null
+  }
+  startDate: string
+  endDate: string
+  legs: number
+  rounds: number
+  url: string
+  teams: PublicTournamentTeam[]
+  matches: PublicTournamentMatch[]
+  standings: PublicTournamentStanding[]
+}
+
 type BackendApiError = {
   title?: unknown
   detail?: unknown
@@ -296,6 +363,7 @@ export type PlayersApi = {
   requestAccountDeletion: () => Promise<DeletionRequestResponse>
   confirmAccountDeletion: (code: string) => Promise<DeletionConfirmedResponse>
   getTournamentInvite: (token: string) => Promise<TournamentInvite>
+  getTournament: (id: string) => Promise<PublicTournament>
 }
 
 export const playersApi: PlayersApi = {
@@ -371,6 +439,12 @@ export const playersApi: PlayersApi = {
       `tournaments/invites/${encodeURIComponent(token)}/preview`,
       { method: 'GET' },
     )
+  },
+
+  getTournament(id: string) {
+    return request<PublicTournament>(`tournaments/${encodeURIComponent(id)}`, {
+      method: 'GET',
+    })
   },
 }
 

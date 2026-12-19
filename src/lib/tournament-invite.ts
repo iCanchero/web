@@ -54,7 +54,18 @@ export function getAppUrl(
   token: string,
   siteUrl = import.meta.env.ICAN_SITE_URL,
 ) {
+  return getAppPathUrl(
+    `/tournaments/invites/${encodeURIComponent(token)}`,
+    siteUrl,
+  )
+}
+
+/** The app's own link to a path, for the dev or the store build. */
+export function getAppPathUrl(
+  path: `/${string}`,
+  siteUrl = import.meta.env.ICAN_SITE_URL,
+) {
   const scheme = siteUrl?.includes('app-dev.') ? 'icanchero-dev' : 'icanchero'
   // Three slashes: otherwise the app reads "tournaments" as the host.
-  return `${scheme}:///tournaments/invites/${encodeURIComponent(token)}`
+  return `${scheme}://${path}`
 }
