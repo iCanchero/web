@@ -17,6 +17,7 @@ import {
   formatMatchDay,
   hasResult,
   matchNote,
+  restingTeams,
   progress,
   teamsById,
 } from '@/lib/tournament'
@@ -266,6 +267,7 @@ function Rounds({
   }, [round])
   const rounds = Array.from({ length: tournament.rounds }, (_, i) => i + 1)
   const matches = tournament.matches.filter((match) => match.round === round)
+  const resting = restingTeams(tournament, round)
 
   return (
     <div className="flex flex-col gap-3">
@@ -302,6 +304,11 @@ function Rounds({
             <MatchRow key={match.id} match={match} teams={teams} />
           ))}
         </ul>
+        {resting.length > 0 && (
+          <p className="text-muted-foreground border-t px-4 py-3 text-sm">
+            Descansa: {resting.map((team) => team.name).join(', ')}
+          </p>
+        )}
       </Panel>
     </div>
   )

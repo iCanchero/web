@@ -54,6 +54,21 @@ export function teamsById(tournament: PublicTournament) {
   )
 }
 
+/** With an odd number of teams, one rests each round. Teams that left don't. */
+export function restingTeams(
+  tournament: Pick<PublicTournament, 'matches' | 'teams'>,
+  round: number,
+) {
+  const playing = new Set(
+    tournament.matches
+      .filter((match) => match.round === round)
+      .flatMap((match) => [match.homeTeamId, match.awayTeamId]),
+  )
+  return tournament.teams.filter(
+    (team) => !team.withdrawn && !playing.has(team.id),
+  )
+}
+
 /** What a match says instead of a score while it has none. */
 export function matchNote(
   match: PublicTournamentMatch,

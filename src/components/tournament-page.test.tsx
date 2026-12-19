@@ -165,6 +165,24 @@ describe('TournamentPage', () => {
     )
   })
 
+  it('says which team rests in a round, but not one that left', () => {
+    renderPage({
+      teams: [
+        ...tournament.teams,
+        {
+          id: 'd',
+          name: 'Halcones',
+          color: null,
+          withdrawn: false,
+          players: 7,
+        },
+      ],
+    })
+    fireEvent.click(screen.getByRole('tab', { name: 'Partidos' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Jornada 1' }))
+    expect(screen.getByText('Descansa: Halcones')).toBeInTheDocument()
+  })
+
   it('says when a match was played but has no score yet', () => {
     renderPage({
       matches: tournament.matches.map((match) =>
