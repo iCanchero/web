@@ -50,9 +50,8 @@ export function TournamentPage({
     playoff ? 'playoff' : played === 0 ? 'matches' : 'table',
   )
   const active = tournament.teams.filter((team) => !team.withdrawn)
-  const champion = playoff?.championTeamId
-    ? teams.get(playoff.championTeamId)
-    : undefined
+  const championId = tournament.championTeamId ?? playoff?.championTeamId
+  const champion = championId ? teams.get(championId) : undefined
   const playoffRound = currentPlayoffRound(tournament)
 
   return (
@@ -69,7 +68,11 @@ export function TournamentPage({
           <div className="flex min-w-0 flex-col gap-1">
             <TournamentStatus
               cancelled={tournament.status === 'cancelled'}
-              finished={Boolean(champion) || (finished && !playoff)}
+              finished={
+                tournament.status === 'finished' ||
+                Boolean(champion) ||
+                (finished && !playoff)
+              }
             />
             <h1 className="font-heading text-foreground text-2xl leading-tight font-semibold text-balance sm:text-3xl">
               {tournament.name}
@@ -95,24 +98,27 @@ export function TournamentPage({
             Liguilla · {playoffRoundName(playoffRound.teams)}
           </p>
         )}
-        {tournament.status !== 'cancelled' && !playoff && total > 0 && (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium">
-              {finished
-                ? `Fase regular terminada · ${played} partidos jugados`
-                : `Jornada ${currentRound(tournament)} de ${tournament.rounds} · ${played} de ${total} partidos jugados`}
-            </p>
-            <div
-              aria-hidden="true"
-              className="bg-muted h-1.5 overflow-hidden rounded-full"
-            >
+        {tournament.status !== 'cancelled' &&
+          !playoff &&
+          !champion &&
+          total > 0 && (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">
+                {finished
+                  ? `Fase regular terminada · ${played} partidos jugados`
+                  : `Jornada ${currentRound(tournament)} de ${tournament.rounds} · ${played} de ${total} partidos jugados`}
+              </p>
               <div
-                className="bg-primary h-full rounded-full"
-                style={{ width: `${(played / total) * 100}%` }}
-              />
+                aria-hidden="true"
+                className="bg-muted h-1.5 overflow-hidden rounded-full"
+              >
+                <div
+                  className="bg-primary h-full rounded-full"
+                  style={{ width: `${(played / total) * 100}%` }}
+                />
+              </div>
             </div>
-          </div>
-        )}
+          )}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
           <Button
             className="h-11 rounded-xl px-6 text-base"

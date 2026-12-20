@@ -170,7 +170,8 @@ export type PublicTournament = {
   name: string
   description: string | null
   sportKey: string
-  status: 'published' | 'cancelled'
+  /** finished: the liguilla has a champion, or the club closed a league without one. */
+  status: 'published' | 'finished' | 'cancelled'
   club: {
     name: string
     slug: string
@@ -189,6 +190,8 @@ export type PublicTournament = {
   standings: PublicTournamentStanding[]
   /** Null until the club starts the liguilla. */
   playoff: PublicPlayoff | null
+  /** Once finished: the liguilla's champion, or the top of the table without a liguilla. */
+  championTeamId?: string | null
 }
 
 type BackendApiError = {
