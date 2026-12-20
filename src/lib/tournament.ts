@@ -207,6 +207,32 @@ export function matchNote(
   }
 }
 
+/** A relámpago plays groups and then a knockout. */
+export const isRelampago = (tournament: Pick<PublicTournament, 'format'>) =>
+  tournament.format === 'groups'
+
+/** "Liguilla", or "Eliminatoria" after a relámpago's groups. */
+export const playoffStageName = (
+  tournament: Pick<PublicTournament, 'format'>,
+) => (isRelampago(tournament) ? 'Eliminatoria' : 'Liguilla')
+
+/** "Fase regular", or "Fase de grupos" in a relámpago. */
+export const firstStageName = (tournament: Pick<PublicTournament, 'format'>) =>
+  isRelampago(tournament) ? 'Fase de grupos' : 'Fase regular'
+
+/** The table, or a relámpago's one per group in group order. */
+export function standingGroups(tournament: PublicTournament) {
+  if (!isRelampago(tournament))
+    return [{ group: null as string | null, rows: tournament.standings }]
+  const groups = [
+    ...new Set(tournament.standings.map((row) => row.group ?? '')),
+  ].sort()
+  return groups.map((group) => ({
+    group: group || null,
+    rows: tournament.standings.filter((row) => (row.group ?? '') === group),
+  }))
+}
+
 /** The page's title, and what WhatsApp shows under it. */
 export function getTournamentSummary(tournament: PublicTournament) {
   const { played, total, finished } = progress(tournament)
@@ -224,14 +250,14 @@ export function getTournamentSummary(tournament: PublicTournament) {
         : tournament.status === 'finished'
           ? 'Torneo terminado'
           : playoff
-            ? `Liguilla · ${playoffRoundName(playoff.teams)}`
+            ? `${playoffStageName(tournament)} · ${playoffRoundName(playoff.teams)}`
             : finished
-              ? 'Fase regular terminada'
+              ? `${firstStageName(tournament)} terminada`
               : played === 0
                 ? `${total} partidos`
                 : `Jornada ${currentRound(tournament)} de ${tournament.rounds}`
   return {
     title: `${tournament.name} · ${tournament.club.name}`,
-    description: `${state}. ${tournament.playoff ? 'Liguilla, tabla' : 'Tabla'}, partidos y equipos en iCanchero.`,
+    description: `${state}. ${tournament.playoff ? `${playoffStageName(tournament)}, tabla` : 'Tabla'}, partidos y equipos en iCanchero.`,
   }
 }

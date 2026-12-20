@@ -87,6 +87,8 @@ export type PublicTournamentTeam = {
   color: string | null
   withdrawn: boolean
   players: number
+  /** Relámpago only: "A", "B"… */
+  group?: string | null
 }
 
 export type PublicTournamentMatch = {
@@ -162,6 +164,8 @@ export type PublicTournamentStanding = {
   goalsFor: number
   goalsAgainst: number
   points: number
+  /** Relámpago only: the group this row ranks in. */
+  group?: string | null
 }
 
 /** A tournament whose schedule is out. Anyone can see it: no rosters, no phones. */
@@ -192,6 +196,10 @@ export type PublicTournament = {
   playoff: PublicPlayoff | null
   /** Once finished: the liguilla's champion, or the top of the table without a liguilla. */
   championTeamId?: string | null
+  /** groups: a relámpago, with one table per group and a knockout instead of a liguilla. */
+  format?: 'league' | 'groups'
+  /** Relámpago only: teams of each group that go to the knockout. */
+  groupAdvance?: number | null
 }
 
 type BackendApiError = {

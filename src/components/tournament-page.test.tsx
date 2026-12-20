@@ -229,6 +229,28 @@ describe('TournamentPage', () => {
     })
   })
 
+  it('gives each group of a relámpago its own table', () => {
+    const [tigres, pumas] = tournament.standings
+    renderPage({
+      format: 'groups',
+      groupAdvance: 1,
+      standings: [
+        { ...tigres, group: 'A' },
+        { ...pumas, group: 'B', position: 1 },
+      ],
+    })
+
+    const groupA = screen.getByRole('region', { name: 'Grupo A' })
+    const groupB = screen.getByRole('region', { name: 'Grupo B' })
+    expect(within(groupA).getByText('Tigres')).toBeInTheDocument()
+    expect(within(groupB).getByText('Pumas')).toBeInTheDocument()
+    expect(
+      within(groupB).getByText(
+        /El primero de cada grupo pasa a la eliminatoria/,
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('names the champion of a league the club closed without a liguilla', () => {
     renderPage({ status: 'finished', championTeamId: 'a' })
 
@@ -363,6 +385,22 @@ describe('TournamentPage', () => {
         getTournamentSummary({ ...tournament, ...semis }).description,
       ).toBe(
         'Liguilla · Semifinal. Liguilla, tabla, partidos y equipos en iCanchero.',
+      )
+    })
+
+    it('calls a relámpago second stage a knockout', () => {
+      const relampago = { ...semis, format: 'groups' as const, groupAdvance: 2 }
+      renderPage(relampago)
+
+      expect(screen.getByRole('tab', { name: 'Eliminatoria' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
+      expect(screen.getByText('Eliminatoria · Semifinal')).toBeInTheDocument()
+      expect(
+        getTournamentSummary({ ...tournament, ...relampago }).description,
+      ).toBe(
+        'Eliminatoria · Semifinal. Eliminatoria, tabla, partidos y equipos en iCanchero.',
       )
     })
 

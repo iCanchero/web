@@ -26,6 +26,10 @@ import {
   playoffRoundName,
   playoffRoundShortName,
   playoffRoundWithArticle,
+  playoffStageName,
+  firstStageName,
+  standingGroups,
+  isRelampago,
   restingTeams,
   progress,
   teamsById,
@@ -95,7 +99,8 @@ export function TournamentPage({
         )}
         {tournament.status !== 'cancelled' && !champion && playoffRound && (
           <p className="text-sm font-medium">
-            Liguilla · {playoffRoundName(playoffRound.teams)}
+            {playoffStageName(tournament)} ·{' '}
+            {playoffRoundName(playoffRound.teams)}
           </p>
         )}
         {tournament.status !== 'cancelled' &&
@@ -105,7 +110,7 @@ export function TournamentPage({
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium">
                 {finished
-                  ? `Fase regular terminada · ${played} partidos jugados`
+                  ? `${firstStageName(tournament)} terminada · ${played} partidos jugados`
                   : `Jornada ${currentRound(tournament)} de ${tournament.rounds} · ${played} de ${total} partidos jugados`}
               </p>
               <div
@@ -135,7 +140,11 @@ export function TournamentPage({
 
       <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
         <TabsList className="w-full sm:w-fit">
-          {playoff && <TabsTrigger value="playoff">Liguilla</TabsTrigger>}
+          {playoff && (
+            <TabsTrigger value="playoff">
+              {playoffStageName(tournament)}
+            </TabsTrigger>
+          )}
           <TabsTrigger value="table">Tabla</TabsTrigger>
           <TabsTrigger value="matches">Partidos</TabsTrigger>
           <TabsTrigger value="teams">Equipos ({active.length})</TabsTrigger>
@@ -191,77 +200,101 @@ function StandingsTable({
   tournament: PublicTournament
   teams: Map<string, PublicTournamentTeam>
 }) {
+  const advance = isRelampago(tournament) ? tournament.groupAdvance : null
+  const groups = standingGroups(tournament)
   return (
-    <Panel>
-      <table className="w-full text-sm tabular-nums">
-        <thead>
-          <tr className="text-muted-foreground border-b text-xs">
-            <th className="w-8 py-2 pl-4 text-left font-medium" scope="col">
-              #
-            </th>
-            <th className="py-2 text-left font-medium" scope="col">
-              Equipo
-            </th>
-            <Stat as="th" title="Partidos jugados">
-              PJ
-            </Stat>
-            <Stat as="th" title="Ganados" wide>
-              G
-            </Stat>
-            <Stat as="th" title="Empatados" wide>
-              E
-            </Stat>
-            <Stat as="th" title="Perdidos" wide>
-              P
-            </Stat>
-            <Stat as="th" title="Goles a favor y en contra" wide>
-              Goles
-            </Stat>
-            <Stat as="th" title="Diferencia de goles">
-              DG
-            </Stat>
-            <th
-              className="py-2 pr-4 pl-2 text-right font-medium"
-              scope="col"
-              title="Puntos"
-            >
-              Pts
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {tournament.standings.map((row) => {
-            const team = teams.get(row.teamId)
-            const difference = row.goalsFor - row.goalsAgainst
-            return (
-              <tr className="border-b last:border-0" key={row.teamId}>
-                <td className="text-muted-foreground py-3 pl-4">
-                  {row.position}
-                </td>
-                <td className="py-3">
-                  <TeamName team={team} />
-                </td>
-                <Stat>{row.played}</Stat>
-                <Stat wide>{row.won}</Stat>
-                <Stat wide>{row.drawn}</Stat>
-                <Stat wide>{row.lost}</Stat>
-                <Stat wide>
-                  {row.goalsFor}:{row.goalsAgainst}
-                </Stat>
-                <Stat>{difference > 0 ? `+${difference}` : difference}</Stat>
-                <td className="py-3 pr-4 pl-2 text-right font-semibold">
-                  {row.points}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-      <p className="text-muted-foreground border-t px-4 py-3 text-xs leading-5">
-        3 puntos por partido ganado y 1 por empate. Los empates se rompen por
-        diferencia de goles, goles a favor y después los partidos entre ellos.
-      </p>
-    </Panel>
+    <div className="flex flex-col gap-4">
+      {groups.map(({ group, rows }, index) => (
+        <section
+          key={group ?? 'all'}
+          className="flex flex-col gap-2"
+          aria-label={group ? `Grupo ${group}` : undefined}
+        >
+          {group && <h3 className="text-sm font-semibold">Grupo {group}</h3>}
+          <Panel>
+            <table className="w-full text-sm tabular-nums">
+              <thead>
+                <tr className="text-muted-foreground border-b text-xs">
+                  <th
+                    className="w-8 py-2 pl-4 text-left font-medium"
+                    scope="col"
+                  >
+                    #
+                  </th>
+                  <th className="py-2 text-left font-medium" scope="col">
+                    Equipo
+                  </th>
+                  <Stat as="th" title="Partidos jugados">
+                    PJ
+                  </Stat>
+                  <Stat as="th" title="Ganados" wide>
+                    G
+                  </Stat>
+                  <Stat as="th" title="Empatados" wide>
+                    E
+                  </Stat>
+                  <Stat as="th" title="Perdidos" wide>
+                    P
+                  </Stat>
+                  <Stat as="th" title="Goles a favor y en contra" wide>
+                    Goles
+                  </Stat>
+                  <Stat as="th" title="Diferencia de goles">
+                    DG
+                  </Stat>
+                  <th
+                    className="py-2 pr-4 pl-2 text-right font-medium"
+                    scope="col"
+                    title="Puntos"
+                  >
+                    Pts
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => {
+                  const team = teams.get(row.teamId)
+                  const difference = row.goalsFor - row.goalsAgainst
+                  return (
+                    <tr className="border-b last:border-0" key={row.teamId}>
+                      <td className="text-muted-foreground py-3 pl-4">
+                        {row.position}
+                      </td>
+                      <td className="py-3">
+                        <TeamName team={team} />
+                      </td>
+                      <Stat>{row.played}</Stat>
+                      <Stat wide>{row.won}</Stat>
+                      <Stat wide>{row.drawn}</Stat>
+                      <Stat wide>{row.lost}</Stat>
+                      <Stat wide>
+                        {row.goalsFor}:{row.goalsAgainst}
+                      </Stat>
+                      <Stat>
+                        {difference > 0 ? `+${difference}` : difference}
+                      </Stat>
+                      <td className="py-3 pr-4 pl-2 text-right font-semibold">
+                        {row.points}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            {index === groups.length - 1 && (
+              <p className="text-muted-foreground border-t px-4 py-3 text-xs leading-5">
+                {advance
+                  ? `${advance === 1 ? 'El primero de cada grupo pasa' : `Los primeros ${advance} de cada grupo pasan`} a la eliminatoria. `
+                  : ''}
+                3 puntos por partido ganado y 1 por empate. Los empates se
+                rompen por diferencia de goles, goles a favor y después los
+                partidos entre ellos.
+              </p>
+            )}
+          </Panel>
+        </section>
+      ))}
+    </div>
   )
 }
 
