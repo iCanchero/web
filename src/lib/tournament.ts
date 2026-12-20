@@ -3,6 +3,7 @@ import type {
   PublicPlayoffTie,
   PublicTournament,
   PublicTournamentMatch,
+  PublicTournamentStanding,
   PublicTournamentTeam,
 } from '@/lib/players-api'
 
@@ -241,17 +242,55 @@ export const groupName = (
   team: { group?: string | null } | undefined,
 ) => (isRelampago(tournament) && team?.group ? `Grupo ${team.group}` : null)
 
-/** The table, or a relámpago's one per group in group order. */
-export function standingGroups(tournament: PublicTournament) {
+const PLACES = ['segundo', 'tercero', 'cuarto', 'quinto']
+
+/** "Mejores terceros": a relámpago's next-placed teams, ranked across groups. */
+export const wildcardsTitle = (advance: number) =>
+  `Mejores ${PLACES[advance - 1]}s`
+
+/** "También pasan los 2 mejores terceros." */
+export const wildcardsCopy = (advance: number, count: number) =>
+  count === 1
+    ? `También pasa el mejor ${PLACES[advance - 1]}.`
+    : `También pasan los ${count} mejores ${PLACES[advance - 1]}s.`
+
+export type StandingTable = {
+  key: string
+  title: string | null
+  /** tag: a wildcard's own place and group, "3A". */
+  rows: (PublicTournamentStanding & { tag?: string })[]
+}
+
+/**
+ * The table, or a relámpago's one per group in group order, then its best
+ * next-placed teams when they can go too: their place across groups as
+ * position, each with its own place and group ("3A").
+ */
+export function standingGroups(tournament: PublicTournament): StandingTable[] {
   if (!isRelampago(tournament))
-    return [{ group: null as string | null, rows: tournament.standings }]
+    return [{ key: 'all', title: null, rows: tournament.standings }]
   const groups = [
     ...new Set(tournament.standings.map((row) => row.group ?? '')),
   ].sort()
-  return groups.map((group) => ({
-    group: group || null,
+  const tables: StandingTable[] = groups.map((group) => ({
+    key: group,
+    title: group ? `Grupo ${group}` : null,
     rows: tournament.standings.filter((row) => (row.group ?? '') === group),
   }))
+  const wild = tournament.standings
+    .filter((row) => row.wildcardRank != null)
+    .sort((a, b) => a.wildcardRank! - b.wildcardRank!)
+  if ((tournament.groupWildcards ?? 0) > 0 && wild.length > 0)
+    tables.push({
+      key: 'wildcards',
+      title: wildcardsTitle(tournament.groupAdvance ?? 1),
+      rows: wild.map((row) => ({
+        ...row,
+        position: row.wildcardRank!,
+        tag: `${row.position}${row.group}`,
+      })),
+    })
+  return tables
 }
 
 /** The page's title, and what WhatsApp shows under it. */

@@ -251,6 +251,27 @@ describe('TournamentPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('ranks the best runners-up of a relámpago in their own table', () => {
+    const [tigres, pumas] = tournament.standings
+    renderPage({
+      format: 'groups',
+      groupAdvance: 1,
+      groupWildcards: 1,
+      standings: [
+        { ...tigres, group: 'A', position: 2, wildcardRank: 1 },
+        { ...pumas, group: 'B', position: 2, wildcardRank: 2 },
+      ],
+    })
+
+    const wild = screen.getByRole('region', { name: 'Mejores segundos' })
+    const rows = within(wild).getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent(/^1Tigres2A/)
+    expect(rows[1]).toHaveTextContent(/^2Pumas2B/)
+    expect(
+      within(wild).getByText(/También pasa el mejor segundo\./),
+    ).toBeInTheDocument()
+  })
+
   it('says which group each relámpago match is in', () => {
     renderPage({
       format: 'groups',

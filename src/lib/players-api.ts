@@ -166,6 +166,11 @@ export type PublicTournamentStanding = {
   points: number
   /** Relámpago only: the group this row ranks in. */
   group?: string | null
+  /**
+   * Relámpago with wildcards only: the team's place among the next-placed
+   * teams of every group (the thirds); null for everyone else.
+   */
+  wildcardRank?: number | null
 }
 
 /** A tournament whose schedule is out. Anyone can see it: no rosters, no phones. */
@@ -200,6 +205,8 @@ export type PublicTournament = {
   format?: 'league' | 'groups'
   /** Relámpago only: teams of each group that go to the knockout. */
   groupAdvance?: number | null
+  /** Relámpago only: the best next-placed teams (thirds) that also go. 0 for none. */
+  groupWildcards?: number
 }
 
 type BackendApiError = {

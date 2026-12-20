@@ -29,6 +29,7 @@ import {
   playoffStageName,
   firstStageName,
   standingGroups,
+  wildcardsCopy,
   isRelampago,
   seedLabel,
   groupName,
@@ -206,13 +207,13 @@ function StandingsTable({
   const groups = standingGroups(tournament)
   return (
     <div className="flex flex-col gap-4">
-      {groups.map(({ group, rows }, index) => (
+      {groups.map(({ key, title, rows }, index) => (
         <section
-          key={group ?? 'all'}
+          key={key}
           className="flex flex-col gap-2"
-          aria-label={group ? `Grupo ${group}` : undefined}
+          aria-label={title ?? undefined}
         >
-          {group && <h3 className="text-sm font-semibold">Grupo {group}</h3>}
+          {title && <h3 className="text-sm font-semibold">{title}</h3>}
           <Panel>
             <table className="w-full text-sm tabular-nums">
               <thead>
@@ -263,7 +264,14 @@ function StandingsTable({
                         {row.position}
                       </td>
                       <td className="py-3">
-                        <TeamName team={team} />
+                        <span className="flex min-w-0 items-center gap-2">
+                          <TeamName team={team} className="min-w-0" />
+                          {row.tag && (
+                            <span className="text-muted-foreground shrink-0 text-xs">
+                              {row.tag}
+                            </span>
+                          )}
+                        </span>
                       </td>
                       <Stat>{row.played}</Stat>
                       <Stat wide>{row.won}</Stat>
@@ -287,6 +295,9 @@ function StandingsTable({
               <p className="text-muted-foreground border-t px-4 py-3 text-xs leading-5">
                 {advance
                   ? `${advance === 1 ? 'El primero de cada grupo pasa' : `Los primeros ${advance} de cada grupo pasan`} a la eliminatoria. `
+                  : ''}
+                {advance && tournament.groupWildcards
+                  ? `${wildcardsCopy(advance, tournament.groupWildcards)} `
                   : ''}
                 3 puntos por partido ganado y 1 por empate. Los empates se
                 rompen por diferencia de goles, goles a favor y después los
