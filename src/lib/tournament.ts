@@ -220,6 +220,27 @@ export const playoffStageName = (
 export const firstStageName = (tournament: Pick<PublicTournament, 'format'>) =>
   isRelampago(tournament) ? 'Fase de grupos' : 'Fase regular'
 
+/**
+ * How a knockout seed reads: "3°", or in a relámpago the team's place and
+ * group ("1A", "2B"), which is what crossed the first round.
+ */
+export function seedLabel(
+  tournament: Pick<PublicTournament, 'format' | 'standings'>,
+  teamId: string,
+  seed: number,
+) {
+  const row = isRelampago(tournament)
+    ? tournament.standings.find((each) => each.teamId === teamId)
+    : undefined
+  return row?.group ? `${row.position}${row.group}` : `${seed}°`
+}
+
+/** "Grupo A" for a relámpago's group match, by its home team. */
+export const groupName = (
+  tournament: Pick<PublicTournament, 'format'>,
+  team: { group?: string | null } | undefined,
+) => (isRelampago(tournament) && team?.group ? `Grupo ${team.group}` : null)
+
 /** The table, or a relámpago's one per group in group order. */
 export function standingGroups(tournament: PublicTournament) {
   if (!isRelampago(tournament))

@@ -30,6 +30,8 @@ import {
   firstStageName,
   standingGroups,
   isRelampago,
+  seedLabel,
+  groupName,
   restingTeams,
   progress,
   teamsById,
@@ -391,7 +393,9 @@ function Rounds({
             <MatchRow
               key={match.id}
               label={
-                playoffRound ? legName(match.leg, playoffRound.legs) : null
+                playoffRound
+                  ? legName(match.leg, playoffRound.legs)
+                  : groupName(tournament, teams.get(match.homeTeamId))
               }
               match={match}
               teams={teams}
@@ -506,6 +510,7 @@ function PlayoffBracket({
               key={tie.id}
               matches={tournament.matches}
               round={round}
+              seedOf={(teamId, seed) => seedLabel(tournament, teamId, seed)}
               teams={teams}
               tie={tie}
             />
@@ -552,11 +557,14 @@ function TieCard({
   round,
   matches,
   teams,
+  seedOf,
 }: {
   tie: PublicPlayoffTie
   round: PublicPlayoffRound
   matches: PublicTournamentMatch[]
   teams: Map<string, PublicTournamentTeam>
+  /** "3°", or "1A" in a relámpago. */
+  seedOf: (teamId: string, seed: number) => string
 }) {
   const byId = new Map(matches.map((match) => [match.id, match]))
   const legs = tie.matchIds
@@ -585,7 +593,7 @@ function TieCard({
                 className="text-muted-foreground w-6 text-xs tabular-nums"
                 title="Lugar en la tabla"
               >
-                {seed}°
+                {seedOf(teamId, seed)}
               </span>
               <TeamName
                 className="flex-1"

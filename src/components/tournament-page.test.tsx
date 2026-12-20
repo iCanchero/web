@@ -251,6 +251,17 @@ describe('TournamentPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('says which group each relámpago match is in', () => {
+    renderPage({
+      format: 'groups',
+      groupAdvance: 1,
+      teams: tournament.teams.map((team) => ({ ...team, group: 'A' })),
+    })
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Partidos' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Partidos' }))
+    expect(screen.getAllByText(/^Grupo A · /).length).toBeGreaterThan(0)
+  })
+
   it('names the champion of a league the club closed without a liguilla', () => {
     renderPage({ status: 'finished', championTeamId: 'a' })
 
@@ -389,8 +400,28 @@ describe('TournamentPage', () => {
     })
 
     it('calls a relámpago second stage a knockout', () => {
-      const relampago = { ...semis, format: 'groups' as const, groupAdvance: 2 }
+      const [first] = tournament.standings
+      const place = (teamId: string, group: string, position: number) => ({
+        ...first,
+        teamId,
+        group,
+        position,
+      })
+      const relampago = {
+        ...semis,
+        format: 'groups' as const,
+        groupAdvance: 2,
+        standings: [
+          place('a', 'A', 1),
+          place('b', 'A', 2),
+          place('c', 'B', 1),
+          place('d', 'B', 2),
+        ],
+      }
       renderPage(relampago)
+      // Seeds read as place and group.
+      expect(screen.getAllByText('1A').length).toBeGreaterThan(0)
+      expect(screen.queryByText(/^\d°$/)).not.toBeInTheDocument()
 
       expect(screen.getByRole('tab', { name: 'Eliminatoria' })).toHaveAttribute(
         'aria-selected',
