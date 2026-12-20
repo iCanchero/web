@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
-import { MapPinIcon, ShirtIcon } from 'lucide-react'
+import type { ReactNode, Ref } from 'react'
+import { CheckIcon, MapPinIcon, ShirtIcon, TrophyIcon } from 'lucide-react'
 import { AppDownloadLinks } from '@/components/app-download-links'
 import { BrandLogo } from '@/components/brand-logo'
 import { ThemeToggle } from '@/components/theme-toggle'
@@ -8,15 +8,24 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type {
+  PublicPlayoffRound,
+  PublicPlayoffTie,
   PublicTournament,
   PublicTournamentMatch,
   PublicTournamentTeam,
 } from '@/lib/players-api'
 import {
+  currentPlayoffRound,
   currentRound,
+  describeRoundRules,
+  describeTie,
   formatMatchDay,
   hasResult,
+  legName,
   matchNote,
+  playoffRoundName,
+  playoffRoundShortName,
+  playoffRoundWithArticle,
   restingTeams,
   progress,
   teamsById,
@@ -24,7 +33,7 @@ import {
 import { formatTournamentDates, getAppPathUrl } from '@/lib/tournament-invite'
 import { cn } from '@/lib/utils'
 
-type Tab = 'table' | 'matches' | 'teams'
+type Tab = 'playoff' | 'table' | 'matches' | 'teams'
 
 /** The table, the matches and the teams, for anyone with the link. */
 export function TournamentPage({
@@ -34,9 +43,17 @@ export function TournamentPage({
 }) {
   const teams = teamsById(tournament)
   const { played, total, finished } = progress(tournament)
-  // Before the first result the table is all zeros: the matches are what people look for.
-  const [tab, setTab] = useState<Tab>(played === 0 ? 'matches' : 'table')
+  const playoff = tournament.playoff
+  // The liguilla is what everyone follows once it starts. Before the first result the table is
+  // all zeros: the matches are what people look for.
+  const [tab, setTab] = useState<Tab>(
+    playoff ? 'playoff' : played === 0 ? 'matches' : 'table',
+  )
   const active = tournament.teams.filter((team) => !team.withdrawn)
+  const champion = playoff?.championTeamId
+    ? teams.get(playoff.championTeamId)
+    : undefined
+  const playoffRound = currentPlayoffRound(tournament)
 
   return (
     <PublicShell>
@@ -52,7 +69,7 @@ export function TournamentPage({
           <div className="flex min-w-0 flex-col gap-1">
             <TournamentStatus
               cancelled={tournament.status === 'cancelled'}
-              finished={finished}
+              finished={Boolean(champion) || (finished && !playoff)}
             />
             <h1 className="font-heading text-foreground text-2xl leading-tight font-semibold text-balance sm:text-3xl">
               {tournament.name}
@@ -67,11 +84,22 @@ export function TournamentPage({
             {tournament.description}
           </p>
         )}
-        {tournament.status !== 'cancelled' && total > 0 && (
+        {tournament.status !== 'cancelled' && champion && (
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <TrophyIcon aria-hidden="true" className="text-primary size-4" />
+            Campeón: {champion.name}
+          </p>
+        )}
+        {tournament.status !== 'cancelled' && !champion && playoffRound && (
+          <p className="text-sm font-medium">
+            Liguilla · {playoffRoundName(playoffRound.teams)}
+          </p>
+        )}
+        {tournament.status !== 'cancelled' && !playoff && total > 0 && (
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium">
               {finished
-                ? `${played} partidos jugados`
+                ? `Fase regular terminada · ${played} partidos jugados`
                 : `Jornada ${currentRound(tournament)} de ${tournament.rounds} · ${played} de ${total} partidos jugados`}
             </p>
             <div
@@ -101,10 +129,16 @@ export function TournamentPage({
 
       <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
         <TabsList className="w-full sm:w-fit">
+          {playoff && <TabsTrigger value="playoff">Liguilla</TabsTrigger>}
           <TabsTrigger value="table">Tabla</TabsTrigger>
           <TabsTrigger value="matches">Partidos</TabsTrigger>
           <TabsTrigger value="teams">Equipos ({active.length})</TabsTrigger>
         </TabsList>
+        {playoff && (
+          <TabsContent value="playoff" className="mt-2">
+            <PlayoffBracket tournament={tournament} teams={teams} />
+          </TabsContent>
+        )}
         <TabsContent value="table" className="mt-2">
           <StandingsTable tournament={tournament} teams={teams} />
         </TabsContent>
@@ -259,49 +293,70 @@ function Rounds({
   tournament: PublicTournament
   teams: Map<string, PublicTournamentTeam>
 }) {
-  const [round, setRound] = useState(() => currentRound(tournament))
+  const keyOf = (stage: 'league' | 'playoff', round: number) =>
+    `${stage}:${round}`
+  const [picked, setPicked] = useState(() => {
+    const playoff = currentPlayoffRound(tournament)
+    return playoff
+      ? keyOf('playoff', playoff.round)
+      : keyOf('league', currentRound(tournament))
+  })
   const selected = useRef<HTMLButtonElement>(null)
   // With many rounds the current one can start off screen.
   useEffect(() => {
     selected.current?.scrollIntoView({ block: 'nearest', inline: 'center' })
-  }, [round])
-  const rounds = Array.from({ length: tournament.rounds }, (_, i) => i + 1)
-  const matches = tournament.matches.filter((match) => match.round === round)
-  const resting = restingTeams(tournament, round)
+  }, [picked])
+  const playoffRounds =
+    tournament.playoff?.rounds.filter((round) => round.drawn) ?? []
+  const chips = [
+    ...Array.from({ length: tournament.rounds }, (_, i) => ({
+      key: keyOf('league', i + 1),
+      label: `J${i + 1}`,
+      name: `Jornada ${i + 1}`,
+    })),
+    ...playoffRounds.map((round) => ({
+      key: keyOf('playoff', round.round),
+      label: playoffRoundShortName(round.teams),
+      name: playoffRoundName(round.teams),
+    })),
+  ]
+  const [stage, number] = picked.split(':')
+  const round = Number(number)
+  const playoffRound = playoffRounds.find((each) => each.round === round)
+  const matches = tournament.matches
+    .filter((match) => match.stage === stage && match.round === round)
+    // A tie's two legs sit together, first leg first.
+    .sort((a, b) =>
+      stage === 'playoff'
+        ? (a.tieId ?? '').localeCompare(b.tieId ?? '') ||
+          (a.leg ?? 1) - (b.leg ?? 1)
+        : 0,
+    )
+  const resting = stage === 'league' ? restingTeams(tournament, round) : []
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        aria-label="Jornadas"
-        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
-        role="group"
-      >
-        {rounds.map((number) => (
-          <button
-            aria-label={`Jornada ${number}`}
-            aria-pressed={number === round}
-            className={cn(
-              'focus-visible:ring-ring shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2',
-              number === round
-                ? 'bg-primary text-primary-foreground border-primary'
-                : 'bg-card hover:bg-muted',
-            )}
-            key={number}
-            onClick={() => setRound(number)}
-            ref={number === round ? selected : undefined}
-            type="button"
-          >
-            J{number}
-          </button>
-        ))}
-      </div>
+      <RoundButtons
+        chips={chips}
+        label="Rondas"
+        onChange={setPicked}
+        selectedRef={selected}
+        value={picked}
+      />
       <Panel>
         <h2 className="border-b px-4 py-3 text-sm font-semibold">
-          Jornada {round}
+          {chips.find((chip) => chip.key === picked)?.name}
         </h2>
         <ul>
           {matches.map((match) => (
-            <MatchRow key={match.id} match={match} teams={teams} />
+            <MatchRow
+              key={match.id}
+              label={
+                playoffRound ? legName(match.leg, playoffRound.legs) : null
+              }
+              match={match}
+              teams={teams}
+            />
           ))}
         </ul>
         {resting.length > 0 && (
@@ -314,11 +369,255 @@ function Rounds({
   )
 }
 
+/** Pills to pick a round, scrolling sideways when there are many. */
+function RoundButtons({
+  chips,
+  label,
+  value,
+  onChange,
+  selectedRef,
+}: {
+  chips: { key: string; label: string; name: string }[]
+  label: string
+  value: string
+  onChange: (key: string) => void
+  selectedRef?: Ref<HTMLButtonElement>
+}) {
+  return (
+    <div
+      aria-label={label}
+      className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+      role="group"
+    >
+      {chips.map((chip) => (
+        <button
+          aria-label={chip.name}
+          aria-pressed={chip.key === value}
+          className={cn(
+            'focus-visible:ring-ring shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2',
+            chip.key === value
+              ? 'bg-primary text-primary-foreground border-primary'
+              : 'bg-card hover:bg-muted',
+          )}
+          key={chip.key}
+          onClick={() => onChange(chip.key)}
+          ref={chip.key === value ? selectedRef : undefined}
+          type="button"
+        >
+          {chip.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The liguilla, one round at a time: each tie with its matches, the aggregate and who went through. */
+function PlayoffBracket({
+  tournament,
+  teams,
+}: {
+  tournament: PublicTournament
+  teams: Map<string, PublicTournamentTeam>
+}) {
+  const playoff = tournament.playoff!
+  const [picked, setPicked] = useState(
+    () => currentPlayoffRound(tournament)?.round ?? 1,
+  )
+  const round =
+    playoff.rounds.find((each) => each.round === picked) ?? playoff.rounds[0]
+  const name = (id: string) => teams.get(id)?.name ?? 'Equipo'
+  const previous = playoff.rounds.find((each) => each.round === round.round - 1)
+  const next = playoff.rounds.find((each) => each.round === round.round + 1)
+  const champion = playoff.championTeamId
+    ? teams.get(playoff.championTeamId)
+    : undefined
+
+  return (
+    <div className="flex flex-col gap-3">
+      {champion && (
+        <div className="bg-card flex items-center gap-4 rounded-2xl border p-4">
+          <TrophyIcon aria-hidden="true" className="text-primary size-8" />
+          <div className="min-w-0 flex-1">
+            <p className="text-muted-foreground text-xs font-medium">Campeón</p>
+            <p className="truncate text-lg font-semibold">{champion.name}</p>
+          </div>
+          <Shirt className="size-9" color={champion.color} />
+        </div>
+      )}
+      <RoundButtons
+        chips={playoff.rounds.map((each) => ({
+          key: String(each.round),
+          label: playoffRoundShortName(each.teams),
+          name: playoffRoundName(each.teams),
+        }))}
+        label="Rondas de la liguilla"
+        onChange={(key) => setPicked(Number(key))}
+        value={String(round.round)}
+      />
+      <div>
+        <h2 className="font-semibold">{playoffRoundName(round.teams)}</h2>
+        <p className="text-muted-foreground text-sm">
+          {describeRoundRules(round)}
+        </p>
+      </div>
+      {round.drawn ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {round.ties.map((tie) => (
+            <TieCard
+              key={tie.id}
+              matches={tournament.matches}
+              round={round}
+              teams={teams}
+              tie={tie}
+            />
+          ))}
+        </div>
+      ) : (
+        <>
+          <p className="text-muted-foreground text-sm">
+            {previous
+              ? `Se arma al terminar ${playoffRoundWithArticle(previous.teams)}: el mejor de la tabla que siga vivo juega contra el peor.`
+              : 'Se arma al terminar la fase regular.'}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {Array.from({ length: round.teams / 2 }, (_, index) => (
+              <Panel key={index}>
+                {[0, 1].map((row) => (
+                  <div
+                    className="text-muted-foreground flex items-center gap-3 border-b px-4 py-3 text-sm last:border-0"
+                    key={row}
+                  >
+                    <span className="w-6" />
+                    <Shirt className="size-5 opacity-40" color={null} />
+                    Por definir
+                  </div>
+                ))}
+              </Panel>
+            ))}
+          </div>
+        </>
+      )}
+      {round.byes.length > 0 && (
+        <p className="text-muted-foreground text-sm">
+          Pasan directo a{' '}
+          {next ? playoffRoundWithArticle(next.teams) : 'la siguiente ronda'}{' '}
+          por su lugar en la tabla: {round.byes.map(name).join(', ')}.
+        </p>
+      )}
+    </div>
+  )
+}
+
+function TieCard({
+  tie,
+  round,
+  matches,
+  teams,
+}: {
+  tie: PublicPlayoffTie
+  round: PublicPlayoffRound
+  matches: PublicTournamentMatch[]
+  teams: Map<string, PublicTournamentTeam>
+}) {
+  const byId = new Map(matches.map((match) => [match.id, match]))
+  const legs = tie.matchIds
+    .map((id) => byId.get(id))
+    .filter((match): match is PublicTournamentMatch => Boolean(match))
+  const name = (id: string) => teams.get(id)?.name ?? 'Equipo'
+  const started = legs.some(hasResult)
+  const note = describeTie(tie, round, legs, name)
+  const sides = [
+    { teamId: tie.highSeedTeamId, seed: tie.highSeed, goals: tie.highGoals },
+    { teamId: tie.lowSeedTeamId, seed: tie.lowSeed, goals: tie.lowGoals },
+  ]
+
+  return (
+    <Panel>
+      <ul>
+        {sides.map(({ teamId, seed, goals }) => {
+          const won = tie.winnerTeamId === teamId
+          const lost = tie.winnerTeamId !== null && !won
+          return (
+            <li
+              className="flex items-center gap-3 border-b px-4 py-3"
+              key={teamId}
+            >
+              <span
+                className="text-muted-foreground w-6 text-xs tabular-nums"
+                title="Lugar en la tabla"
+              >
+                {seed}°
+              </span>
+              <TeamName
+                className="flex-1"
+                muted={lost}
+                strong={won}
+                team={teams.get(teamId)}
+              />
+              {won && (
+                <CheckIcon
+                  aria-label={round.teams === 2 ? 'Campeón' : 'Pasa'}
+                  className="text-primary size-4 shrink-0"
+                />
+              )}
+              <span
+                className={cn(
+                  'w-6 text-right text-base font-semibold tabular-nums',
+                  lost && 'text-muted-foreground',
+                )}
+              >
+                {started ? goals : ''}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <div className="bg-muted/50 flex flex-col gap-1.5 px-4 py-3 text-xs leading-5">
+        {legs.map((match) => (
+          <p
+            className={hasResult(match) ? '' : 'text-muted-foreground'}
+            key={match.id}
+          >
+            {[
+              legName(match.leg, round.legs),
+              legDetail(match, name),
+              match.resultPending ? 'Resultado pendiente' : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        ))}
+        {note && <p className="text-primary font-medium">{note}</p>}
+      </div>
+    </Panel>
+  )
+}
+
+/** "Halcones 1–0 Tigres", or when and where it's played. */
+function legDetail(match: PublicTournamentMatch, name: (id: string) => string) {
+  if (match.status === 'cancelled') return 'No se juega'
+  if (match.status === 'postponed')
+    return 'Pospuesto · nuevo horario por confirmar'
+  if (hasResult(match)) {
+    const penalties =
+      match.homePenalties !== null && match.awayPenalties !== null
+        ? ` (pen. ${match.homePenalties}–${match.awayPenalties})`
+        : ''
+    return `${name(match.homeTeamId)} ${match.homeScore}–${match.awayScore} ${name(match.awayTeamId)}${penalties}`
+  }
+  return match.time
+    ? `${formatMatchDay(match.time.date)} · ${match.time.startTime} · ${match.time.courtName} · en casa de ${name(match.homeTeamId)}`
+    : 'Horario por confirmar'
+}
+
 function MatchRow({
   match,
+  label,
   teams,
 }: {
   match: PublicTournamentMatch
+  /** "Ida" or "Vuelta" in the liguilla. */
+  label: string | null
   teams: Map<string, PublicTournamentTeam>
 }) {
   const home = teams.get(match.homeTeamId)
@@ -340,9 +639,14 @@ function MatchRow({
       )}
     >
       <p className="text-muted-foreground text-xs">
-        {match.time
-          ? `${formatMatchDay(match.time.date)} · ${match.time.startTime} · ${match.time.courtName}`
-          : note}
+        {[
+          label,
+          match.time
+            ? `${formatMatchDay(match.time.date)} · ${match.time.startTime} · ${match.time.courtName}`
+            : note,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <TeamName

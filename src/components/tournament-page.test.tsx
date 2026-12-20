@@ -14,6 +14,14 @@ const time = (date: string, startTime: string) => ({
   courtName: 'Cancha 1',
 })
 
+const league = {
+  stage: 'league' as const,
+  tieId: null,
+  leg: null,
+  homePenalties: null,
+  awayPenalties: null,
+}
+
 const tournament: PublicTournament = {
   id: 'b60da3cd-8b09-4e42-a7a2-0ae93cd16677',
   name: 'Liga Invierno',
@@ -49,6 +57,7 @@ const tournament: PublicTournament = {
       awayScore: 1,
       forfeitedByTeamId: null,
       resultPending: false,
+      ...league,
     },
     {
       id: 'm2',
@@ -61,6 +70,7 @@ const tournament: PublicTournament = {
       awayScore: null,
       forfeitedByTeamId: null,
       resultPending: false,
+      ...league,
     },
     {
       id: 'm3',
@@ -73,6 +83,7 @@ const tournament: PublicTournament = {
       awayScore: null,
       forfeitedByTeamId: null,
       resultPending: false,
+      ...league,
     },
   ],
   standings: [
@@ -99,6 +110,7 @@ const tournament: PublicTournament = {
       points: 0,
     },
   ],
+  playoff: null,
 }
 
 const renderPage = (overrides: Partial<PublicTournament> = {}) =>
@@ -214,6 +226,181 @@ describe('TournamentPage', () => {
     ).toEqual({
       title: 'Liga Invierno · Club Centro',
       description: 'Torneo cancelado. Tabla, partidos y equipos en iCanchero.',
+    })
+  })
+
+  describe('liguilla', () => {
+    const leg = (
+      id: string,
+      tieId: string,
+      legNumber: number,
+      home: string,
+      away: string,
+      score: [number, number] | null,
+      date: string,
+    ) => ({
+      id,
+      round: 1,
+      homeTeamId: home,
+      awayTeamId: away,
+      status: score ? ('played' as const) : ('scheduled' as const),
+      time: time(date, '19:00'),
+      homeScore: score?.[0] ?? null,
+      awayScore: score?.[1] ?? null,
+      forfeitedByTeamId: null,
+      resultPending: false,
+      stage: 'playoff' as const,
+      tieId,
+      leg: legNumber,
+      homePenalties: null,
+      awayPenalties: null,
+    })
+    const teams = [
+      ...tournament.teams,
+      { id: 'd', name: 'Halcones', color: null, withdrawn: false, players: 7 },
+    ]
+    const tie = (
+      id: string,
+      high: string,
+      low: string,
+      seeds: [number, number],
+      goals: [number, number],
+      winner: string | null,
+      decidedBy: 'better_seed' | 'penalties' | null,
+      matchIds: string[],
+    ) => ({
+      id,
+      position: seeds[0],
+      highSeedTeamId: high,
+      highSeed: seeds[0],
+      lowSeedTeamId: low,
+      lowSeed: seeds[1],
+      highGoals: goals[0],
+      lowGoals: goals[1],
+      winnerTeamId: winner,
+      decidedBy,
+      matchIds,
+    })
+    const semis: Partial<PublicTournament> = {
+      teams,
+      matches: [
+        ...tournament.matches,
+        leg('p1', 's1', 1, 'd', 'a', [1, 0], '2027-01-26'),
+        leg('p2', 's1', 2, 'a', 'd', [1, 0], '2027-02-02'),
+        leg('p3', 's2', 1, 'c', 'b', null, '2027-01-26'),
+        leg('p4', 's2', 2, 'b', 'c', null, '2027-02-02'),
+      ],
+      playoff: {
+        totalRounds: 2,
+        championTeamId: null,
+        rounds: [
+          {
+            round: 1,
+            teams: 4,
+            legs: 2,
+            tieRule: 'better_seed',
+            drawn: true,
+            byes: [],
+            ties: [
+              tie('s1', 'a', 'd', [1, 4], [1, 1], 'a', 'better_seed', [
+                'p1',
+                'p2',
+              ]),
+              tie('s2', 'b', 'c', [2, 3], [0, 0], null, null, ['p3', 'p4']),
+            ],
+          },
+          {
+            round: 2,
+            teams: 2,
+            legs: 1,
+            tieRule: 'penalties',
+            drawn: false,
+            byes: [],
+            ties: [],
+          },
+        ],
+      },
+    }
+
+    it('opens on the bracket at the round being played', () => {
+      renderPage(semis)
+
+      expect(screen.getByRole('tab', { name: 'Liguilla' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
+      expect(screen.getByText('Liguilla · Semifinal')).toBeInTheDocument()
+      expect(
+        screen.getByText(
+          'Global empatado: pasa Tigres por mejor lugar en la tabla',
+        ),
+      ).toBeInTheDocument()
+      expect(screen.getByText('Ida · Halcones 1–0 Tigres')).toBeInTheDocument()
+      expect(
+        screen.getByText(
+          'Vuelta · mar 2 feb · 19:00 · Cancha 1 · en casa de Pumas',
+        ),
+      ).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Final' }))
+      expect(screen.getAllByText('Por definir')).toHaveLength(2)
+      expect(
+        getTournamentSummary({ ...tournament, ...semis }).description,
+      ).toBe(
+        'Liguilla · Semifinal. Liguilla, tabla, partidos y equipos en iCanchero.',
+      )
+    })
+
+    it('lists liguilla matches with their leg after the regular season', () => {
+      renderPage(semis)
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Partidos' }))
+      expect(screen.getByRole('button', { name: 'Semifinal' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      expect(
+        screen.getAllByText('Ida · mar 26 ene · 19:00 · Cancha 1'),
+      ).toHaveLength(2)
+      expect(screen.queryByText(/Descansa/)).not.toBeInTheDocument()
+    })
+
+    it('crowns the champion', () => {
+      renderPage({
+        ...semis,
+        matches: [
+          ...semis.matches!,
+          {
+            ...leg('p5', 'f1', 1, 'a', 'b', [1, 1], '2027-02-09'),
+            round: 2,
+            homePenalties: 4,
+            awayPenalties: 5,
+          },
+        ],
+        playoff: {
+          ...semis.playoff!,
+          championTeamId: 'b',
+          rounds: [
+            semis.playoff!.rounds[0],
+            {
+              ...semis.playoff!.rounds[1],
+              drawn: true,
+              ties: [
+                tie('f1', 'a', 'b', [1, 2], [1, 1], 'b', 'penalties', ['p5']),
+              ],
+            },
+          ],
+        },
+      })
+
+      expect(screen.getByText('Terminado')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Final' }))
+      expect(
+        screen.getByText('Pumas es campeón en penales 5–4'),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText('Tigres 1–1 Pumas (pen. 4–5)'),
+      ).toBeInTheDocument()
     })
   })
 })
