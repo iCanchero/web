@@ -677,7 +677,7 @@ function TieCard({
           >
             {[
               legName(match.leg, round.legs),
-              legDetail(match, name),
+              legDetail(match, name, round.legs > 1),
               match.resultPending ? 'Resultado pendiente' : null,
             ]
               .filter(Boolean)
@@ -690,8 +690,12 @@ function TieCard({
   )
 }
 
-/** "Halcones 1–0 Tigres", or when and where it's played. */
-function legDetail(match: PublicTournamentMatch, name: (id: string) => string) {
+/** "Halcones 1–0 Tigres", or when and where it's played, and whose home it is when both teams get one. */
+function legDetail(
+  match: PublicTournamentMatch,
+  name: (id: string) => string,
+  homeAndAway: boolean,
+) {
   if (match.status === 'cancelled') return 'No se juega'
   if (match.status === 'postponed')
     return 'Pospuesto · nuevo horario por confirmar'
@@ -703,7 +707,7 @@ function legDetail(match: PublicTournamentMatch, name: (id: string) => string) {
     return `${name(match.homeTeamId)} ${match.homeScore}–${match.awayScore} ${name(match.awayTeamId)}${penalties}`
   }
   return match.time
-    ? `${formatMatchDay(match.time.date)} · ${match.time.startTime} · ${match.time.courtName} · en casa de ${name(match.homeTeamId)}`
+    ? `${formatMatchDay(match.time.date)} · ${match.time.startTime} · ${match.time.courtName}${homeAndAway ? ` · en casa de ${name(match.homeTeamId)}` : ''}`
     : 'Horario por confirmar'
 }
 

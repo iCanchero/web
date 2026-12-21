@@ -414,8 +414,14 @@ describe('TournamentPage', () => {
         rounds: 0,
         standings: [],
         matches: semis.matches!.filter((match) => match.stage === 'playoff'),
+        playoff: {
+          ...semis.playoff!,
+          rounds: semis.playoff!.rounds.map((round) => ({ ...round, legs: 1 })),
+        },
       }
       renderPage(knockout)
+      // One match at the club is nobody's home.
+      expect(screen.queryByText(/en casa de/)).toBeNull()
       expect(screen.getByText('Eliminatoria · Semifinal')).toBeVisible()
       expect(screen.queryByRole('tab', { name: 'Tabla' })).toBeNull()
       expect(screen.queryByText('1°')).toBeNull()
