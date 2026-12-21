@@ -145,6 +145,11 @@ export type PublicPlayoffRound = {
   ties: PublicPlayoffTie[]
   /** Teams that go straight to the next round. */
   byes: string[]
+  /**
+   * Fixed bracket only: the round top to bottom, a tie's id or a bye's team id.
+   * The winners of the first two meet next, then the following two, and so on.
+   */
+  path?: string[]
 }
 
 export type PublicPlayoff = {
@@ -171,6 +176,9 @@ export type PublicTournamentStanding = {
    * teams of every group (the thirds); null for everyone else.
    */
   wildcardRank?: number | null
+  /** Only counted when cards break ties. */
+  yellows?: number
+  reds?: number
 }
 
 /** A tournament whose schedule is out. Anyone can see it: no rosters, no phones. */
@@ -207,6 +215,10 @@ export type PublicTournament = {
   groupAdvance?: number | null
   /** Relámpago only: the best next-placed teams (thirds) that also go. 0 for none. */
   groupWildcards?: number
+  /** fixed: winners follow their side. reseeded: the best left plays the worst each round. */
+  bracketMode?: 'fixed' | 'reseeded'
+  /** What breaks a tie in the table after goal difference and goals scored. */
+  tiebreak?: 'head_to_head' | 'cards'
 }
 
 type BackendApiError = {

@@ -98,6 +98,45 @@ export function playoffRoundWithArticle(teams: number) {
   }
 }
 
+/**
+ * Who can meet in the round after this one in a fixed bracket, before it's
+ * drawn: the winners of neighbouring ties. Empty when it's drawn again each round.
+ */
+export function nextTies(
+  round: PublicPlayoffRound | undefined,
+  name: (teamId: string) => string,
+): [string, string][] {
+  const path = round?.path ?? []
+  const side = (id: string) => {
+    const tie = round?.ties.find((each) => each.id === id)
+    if (!tie) return name(id)
+    return tie.winnerTeamId
+      ? name(tie.winnerTeamId)
+      : `Ganador ${name(tie.highSeedTeamId)}–${name(tie.lowSeedTeamId)}`
+  }
+  return Array.from({ length: Math.floor(path.length / 2) }, (_, index) => [
+    side(path[2 * index]),
+    side(path[2 * index + 1]),
+  ])
+}
+
+/** "Los empates se rompen por…", under the table. */
+export const tiebreakCopy = (tiebreak?: 'head_to_head' | 'cards') =>
+  tiebreak === 'cards'
+    ? 'Los empates se rompen por diferencia de goles, goles a favor, menos amarillas y menos rojas.'
+    : 'Los empates se rompen por diferencia de goles, goles a favor y después los partidos entre ellos.'
+
+/** How a round that isn't drawn yet gets its teams. */
+export const undrawnCopy = (
+  previous: PublicPlayoffRound | undefined,
+  mode?: 'fixed' | 'reseeded',
+) =>
+  !previous
+    ? 'Se arma al terminar la fase regular.'
+    : mode === 'fixed'
+      ? `Las llaves ya están definidas: se juega al terminar ${playoffRoundWithArticle(previous.teams)}.`
+      : `Se arma al terminar ${playoffRoundWithArticle(previous.teams)}: el mejor de la tabla que siga vivo juega contra el peor.`
+
 /** "Ida" or "Vuelta" in a home-and-away tie; null for a single match. */
 export const legName = (leg: number | null, legs: number) =>
   legs < 2 || leg === null ? null : leg === 1 ? 'Ida' : 'Vuelta'

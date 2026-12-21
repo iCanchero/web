@@ -22,6 +22,8 @@ import {
   formatMatchDay,
   hasResult,
   legName,
+  nextTies,
+  undrawnCopy,
   matchNote,
   playoffRoundName,
   playoffRoundShortName,
@@ -29,6 +31,7 @@ import {
   playoffStageName,
   firstStageName,
   standingGroups,
+  tiebreakCopy,
   wildcardsCopy,
   isRelampago,
   seedLabel,
@@ -205,6 +208,7 @@ function StandingsTable({
 }) {
   const advance = isRelampago(tournament) ? tournament.groupAdvance : null
   const groups = standingGroups(tournament)
+  const cards = tournament.tiebreak === 'cards'
   return (
     <div className="flex flex-col gap-4">
       {groups.map(({ key, title, rows }, index) => (
@@ -245,6 +249,16 @@ function StandingsTable({
                   <Stat as="th" title="Diferencia de goles">
                     DG
                   </Stat>
+                  {cards && (
+                    <>
+                      <Stat as="th" title="Tarjetas amarillas" wide>
+                        TA
+                      </Stat>
+                      <Stat as="th" title="Tarjetas rojas" wide>
+                        TR
+                      </Stat>
+                    </>
+                  )}
                   <th
                     className="py-2 pr-4 pl-2 text-right font-medium"
                     scope="col"
@@ -283,6 +297,12 @@ function StandingsTable({
                       <Stat>
                         {difference > 0 ? `+${difference}` : difference}
                       </Stat>
+                      {cards && (
+                        <>
+                          <Stat wide>{row.yellows ?? 0}</Stat>
+                          <Stat wide>{row.reds ?? 0}</Stat>
+                        </>
+                      )}
                       <td className="py-3 pr-4 pl-2 text-right font-semibold">
                         {row.points}
                       </td>
@@ -299,9 +319,8 @@ function StandingsTable({
                 {advance && tournament.groupWildcards
                   ? `${wildcardsCopy(advance, tournament.groupWildcards)} `
                   : ''}
-                3 puntos por partido ganado y 1 por empate. Los empates se
-                rompen por diferencia de goles, goles a favor y después los
-                partidos entre ellos.
+                3 puntos por partido ganado y 1 por empate.{' '}
+                {tiebreakCopy(tournament.tiebreak)}
               </p>
             )}
           </Panel>
@@ -482,6 +501,7 @@ function PlayoffBracket({
   const name = (id: string) => teams.get(id)?.name ?? 'Equipo'
   const previous = playoff.rounds.find((each) => each.round === round.round - 1)
   const next = playoff.rounds.find((each) => each.round === round.round + 1)
+  const waiting = nextTies(previous, name)
   const champion = playoff.championTeamId
     ? teams.get(playoff.championTeamId)
     : undefined
@@ -530,9 +550,7 @@ function PlayoffBracket({
       ) : (
         <>
           <p className="text-muted-foreground text-sm">
-            {previous
-              ? `Se arma al terminar ${playoffRoundWithArticle(previous.teams)}: el mejor de la tabla que siga vivo juega contra el peor.`
-              : 'Se arma al terminar la fase regular.'}
+            {undrawnCopy(previous, tournament.bracketMode)}
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             {Array.from({ length: round.teams / 2 }, (_, index) => (
@@ -544,7 +562,7 @@ function PlayoffBracket({
                   >
                     <span className="w-6" />
                     <Shirt className="size-5 opacity-40" color={null} />
-                    Por definir
+                    {waiting[index]?.[row] ?? 'Por definir'}
                   </div>
                 ))}
               </Panel>

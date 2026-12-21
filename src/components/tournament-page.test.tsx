@@ -391,6 +391,37 @@ describe('TournamentPage', () => {
       },
     }
 
+    it('shows who can meet next in a fixed bracket', () => {
+      const [first, final] = semis.playoff!.rounds
+      renderPage({
+        ...semis,
+        bracketMode: 'fixed',
+        playoff: {
+          ...semis.playoff!,
+          rounds: [{ ...first, path: ['s1', 's2'] }, final],
+        },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Final' }))
+      expect(screen.getByText('Ganador Pumas–Lobos')).toBeInTheDocument()
+      expect(screen.queryByText('Por definir')).toBeNull()
+      expect(screen.getByText(/Las llaves ya están definidas/)).toBeVisible()
+    })
+
+    it('shows cards in the table when they break ties', () => {
+      renderPage({
+        tiebreak: 'cards',
+        standings: tournament.standings.map((row, index) => ({
+          ...row,
+          yellows: index === 0 ? 7 : 0,
+          reds: 0,
+        })),
+      })
+      fireEvent.click(screen.getByRole('tab', { name: 'Tabla' }))
+      expect(screen.getByRole('columnheader', { name: 'TA' })).toBeVisible()
+      expect(screen.getByRole('cell', { name: '7' })).toBeVisible()
+      expect(screen.getByText(/menos amarillas y menos rojas/)).toBeVisible()
+    })
+
     it('opens on the bracket at the round being played', () => {
       renderPage(semis)
 
