@@ -251,10 +251,17 @@ export function matchNote(
 export const isRelampago = (tournament: Pick<PublicTournament, 'format'>) =>
   tournament.format === 'groups'
 
+/** A bracket from the first match: no table, no regular season. */
+export const isKnockout = (tournament: Pick<PublicTournament, 'format'>) =>
+  tournament.format === 'knockout'
+
 /** "Liguilla", or "Eliminatoria" after a relámpago's groups. */
 export const playoffStageName = (
   tournament: Pick<PublicTournament, 'format'>,
-) => (isRelampago(tournament) ? 'Eliminatoria' : 'Liguilla')
+) =>
+  isRelampago(tournament) || isKnockout(tournament)
+    ? 'Eliminatoria'
+    : 'Liguilla'
 
 /** "Fase regular", or "Fase de grupos" in a relámpago. */
 export const firstStageName = (tournament: Pick<PublicTournament, 'format'>) =>
@@ -262,13 +269,15 @@ export const firstStageName = (tournament: Pick<PublicTournament, 'format'>) =>
 
 /**
  * How a knockout seed reads: "3°", or in a relámpago the team's place and
- * group ("1A", "2B"), which is what crossed the first round.
+ * group ("1A", "2B"), which is what crossed the first round. A draw ranks
+ * nobody, so a knockout's teams have none.
  */
 export function seedLabel(
   tournament: Pick<PublicTournament, 'format' | 'standings'>,
   teamId: string,
   seed: number,
 ) {
+  if (isKnockout(tournament)) return null
   const row = isRelampago(tournament)
     ? tournament.standings.find((each) => each.teamId === teamId)
     : undefined
@@ -352,11 +361,19 @@ export function getTournamentSummary(tournament: PublicTournament) {
             ? `${playoffStageName(tournament)} · ${playoffRoundName(playoff.teams)}`
             : finished
               ? `${firstStageName(tournament)} terminada`
-              : played === 0
-                ? `${total} partidos`
-                : `Jornada ${currentRound(tournament)} de ${tournament.rounds}`
+              : isKnockout(tournament)
+                ? 'Eliminación directa'
+                : played === 0
+                  ? `${total} partidos`
+                  : `Jornada ${currentRound(tournament)} de ${tournament.rounds}`
+  // A knockout has no table.
+  const sections = isKnockout(tournament)
+    ? 'Llaves'
+    : tournament.playoff
+      ? `${playoffStageName(tournament)}, tabla`
+      : 'Tabla'
   return {
     title: `${tournament.name} · ${tournament.club.name}`,
-    description: `${state}. ${tournament.playoff ? `${playoffStageName(tournament)}, tabla` : 'Tabla'}, partidos y equipos en iCanchero.`,
+    description: `${state}. ${sections}, partidos y equipos en iCanchero.`,
   }
 }

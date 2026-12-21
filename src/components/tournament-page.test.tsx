@@ -407,6 +407,38 @@ describe('TournamentPage', () => {
       expect(screen.getByText(/Las llaves ya están definidas/)).toBeVisible()
     })
 
+    it('follows a knockout with no table or seeds', () => {
+      const knockout: Partial<PublicTournament> = {
+        ...semis,
+        format: 'knockout',
+        rounds: 0,
+        standings: [],
+        matches: semis.matches!.filter((match) => match.stage === 'playoff'),
+      }
+      renderPage(knockout)
+      expect(screen.getByText('Eliminatoria · Semifinal')).toBeVisible()
+      expect(screen.queryByRole('tab', { name: 'Tabla' })).toBeNull()
+      expect(screen.queryByText('1°')).toBeNull()
+      expect(
+        getTournamentSummary({ ...tournament, ...knockout }).description,
+      ).toBe(
+        'Eliminatoria · Semifinal. Llaves, partidos y equipos en iCanchero.',
+      )
+    })
+
+    it('shows the teams of a knockout while its bracket is drawn again', () => {
+      renderPage({
+        format: 'knockout',
+        rounds: 0,
+        standings: [],
+        matches: [],
+      })
+      expect(
+        screen.getByText('El club está sorteando las llaves'),
+      ).toBeVisible()
+      expect(screen.getAllByRole('tab')).toHaveLength(1)
+    })
+
     it('shows cards in the table when they break ties', () => {
       renderPage({
         tiebreak: 'cards',
