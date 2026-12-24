@@ -209,8 +209,11 @@ export type PublicTournament = {
   playoff: PublicPlayoff | null
   /** Once finished: the liguilla's champion, or the top of the table without a liguilla. */
   championTeamId?: string | null
-  /** groups: a relámpago, with one table per group and a knockout instead of a liguilla. */
-  format?: 'league' | 'groups'
+  /**
+   * groups: a relámpago, with one table per group and a knockout instead of a liguilla.
+   * knockout: only the bracket, so there are no standings.
+   */
+  format?: 'league' | 'groups' | 'knockout'
   /** Relámpago only: teams of each group that go to the knockout. */
   groupAdvance?: number | null
   /** Relámpago only: the best next-placed teams (thirds) that also go. 0 for none. */

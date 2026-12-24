@@ -33,6 +33,7 @@ import {
   standingGroups,
   tiebreakCopy,
   wildcardsCopy,
+  isKnockout,
   isRelampago,
   seedLabel,
   groupName,
@@ -54,10 +55,18 @@ export function TournamentPage({
   const teams = teamsById(tournament)
   const { played, total, finished } = progress(tournament)
   const playoff = tournament.playoff
+  // No table; and until it's drawn, only its teams to show.
+  const knockout = isKnockout(tournament)
   // The liguilla is what everyone follows once it starts. Before the first result the table is
   // all zeros: the matches are what people look for.
   const [tab, setTab] = useState<Tab>(
-    playoff ? 'playoff' : played === 0 ? 'matches' : 'table',
+    playoff
+      ? 'playoff'
+      : knockout
+        ? 'teams'
+        : played === 0
+          ? 'matches'
+          : 'table',
   )
   const active = tournament.teams.filter((team) => !team.withdrawn)
   const championId = tournament.championTeamId ?? playoff?.championTeamId
@@ -109,6 +118,11 @@ export function TournamentPage({
             {playoffRoundName(playoffRound.teams)}
           </p>
         )}
+        {tournament.status === 'published' && knockout && !playoff && (
+          <p className="text-sm font-medium">
+            El club está sorteando las llaves
+          </p>
+        )}
         {tournament.status !== 'cancelled' &&
           !playoff &&
           !champion &&
@@ -151,8 +165,10 @@ export function TournamentPage({
               {playoffStageName(tournament)}
             </TabsTrigger>
           )}
-          <TabsTrigger value="table">Tabla</TabsTrigger>
-          <TabsTrigger value="matches">Partidos</TabsTrigger>
+          {!knockout && <TabsTrigger value="table">Tabla</TabsTrigger>}
+          {(playoff || !knockout) && (
+            <TabsTrigger value="matches">Partidos</TabsTrigger>
+          )}
           <TabsTrigger value="teams">Equipos ({active.length})</TabsTrigger>
         </TabsList>
         {playoff && (
@@ -160,9 +176,11 @@ export function TournamentPage({
             <PlayoffBracket tournament={tournament} teams={teams} />
           </TabsContent>
         )}
-        <TabsContent value="table" className="mt-2">
-          <StandingsTable tournament={tournament} teams={teams} />
-        </TabsContent>
+        {!knockout && (
+          <TabsContent value="table" className="mt-2">
+            <StandingsTable tournament={tournament} teams={teams} />
+          </TabsContent>
+        )}
         <TabsContent value="matches" className="mt-2">
           <Rounds tournament={tournament} teams={teams} />
         </TabsContent>
@@ -560,7 +578,7 @@ function PlayoffBracket({
                     className="text-muted-foreground flex items-center gap-3 border-b px-4 py-3 text-sm last:border-0"
                     key={row}
                   >
-                    <span className="w-6" />
+                    {!isKnockout(tournament) && <span className="w-6" />}
                     <Shirt className="size-5 opacity-40" color={null} />
                     {waiting[index]?.[row] ?? 'Por definir'}
                   </div>
@@ -574,7 +592,8 @@ function PlayoffBracket({
         <p className="text-muted-foreground text-sm">
           Pasan directo a{' '}
           {next ? playoffRoundWithArticle(next.teams) : 'la siguiente ronda'}{' '}
-          por su lugar en la tabla: {round.byes.map(name).join(', ')}.
+          {isKnockout(tournament) ? 'por sorteo' : 'por su lugar en la tabla'}:{' '}
+          {round.byes.map(name).join(', ')}.
         </p>
       )}
     </div>
@@ -593,7 +612,7 @@ function TieCard({
   matches: PublicTournamentMatch[]
   teams: Map<string, PublicTournamentTeam>
   /** "3°", or "1A" in a relámpago. */
-  seedOf: (teamId: string, seed: number) => string
+  seedOf: (teamId: string, seed: number) => string | null
 }) {
   const byId = new Map(matches.map((match) => [match.id, match]))
   const legs = tie.matchIds
@@ -618,12 +637,14 @@ function TieCard({
               className="flex items-center gap-3 border-b px-4 py-3"
               key={teamId}
             >
-              <span
-                className="text-muted-foreground w-6 text-xs tabular-nums"
-                title="Lugar en la tabla"
-              >
-                {seedOf(teamId, seed)}
-              </span>
+              {seedOf(teamId, seed) && (
+                <span
+                  className="text-muted-foreground w-6 text-xs tabular-nums"
+                  title="Lugar en la tabla"
+                >
+                  {seedOf(teamId, seed)}
+                </span>
+              )}
               <TeamName
                 className="flex-1"
                 muted={lost}
@@ -656,7 +677,7 @@ function TieCard({
           >
             {[
               legName(match.leg, round.legs),
-              legDetail(match, name),
+              legDetail(match, name, round.legs > 1),
               match.resultPending ? 'Resultado pendiente' : null,
             ]
               .filter(Boolean)
@@ -669,8 +690,12 @@ function TieCard({
   )
 }
 
-/** "Halcones 1–0 Tigres", or when and where it's played. */
-function legDetail(match: PublicTournamentMatch, name: (id: string) => string) {
+/** "Halcones 1–0 Tigres", or when and where it's played, and whose home it is when both teams get one. */
+function legDetail(
+  match: PublicTournamentMatch,
+  name: (id: string) => string,
+  homeAndAway: boolean,
+) {
   if (match.status === 'cancelled') return 'No se juega'
   if (match.status === 'postponed')
     return 'Pospuesto · nuevo horario por confirmar'
@@ -682,7 +707,7 @@ function legDetail(match: PublicTournamentMatch, name: (id: string) => string) {
     return `${name(match.homeTeamId)} ${match.homeScore}–${match.awayScore} ${name(match.awayTeamId)}${penalties}`
   }
   return match.time
-    ? `${formatMatchDay(match.time.date)} · ${match.time.startTime} · ${match.time.courtName} · en casa de ${name(match.homeTeamId)}`
+    ? `${formatMatchDay(match.time.date)} · ${match.time.startTime} · ${match.time.courtName}${homeAndAway ? ` · en casa de ${name(match.homeTeamId)}` : ''}`
     : 'Horario por confirmar'
 }
 
