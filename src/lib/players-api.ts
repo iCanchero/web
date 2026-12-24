@@ -102,6 +102,54 @@ export type PublicTournamentMatch = {
   forfeitedByTeamId: string | null
   /** It already started and the club hasn't entered the score yet. */
   resultPending: boolean
+  /** The regular season or the liguilla. Round counts within the stage. */
+  stage: 'league' | 'playoff'
+  /** Liguilla only: its tie, and 1 or 2 within it. */
+  tieId: string | null
+  leg: number | null
+  /** The shootout that settled a level tie, on its last match. */
+  homePenalties: number | null
+  awayPenalties: number | null
+}
+
+/** Two teams of a liguilla round. Seeds are places in the table when it started. */
+export type PublicPlayoffTie = {
+  id: string
+  position: number
+  highSeedTeamId: string
+  highSeed: number
+  lowSeedTeamId: string
+  lowSeed: number
+  /** Goals over the matches with a result. */
+  highGoals: number
+  lowGoals: number
+  /** Null until it's settled. */
+  winnerTeamId: string | null
+  decidedBy:
+    'score' | 'better_seed' | 'penalties' | 'forfeit' | 'withdrawn' | null
+  /** In leg order. */
+  matchIds: string[]
+}
+
+export type PublicPlayoffRound = {
+  round: number
+  /** Bracket size: 8 is the quarterfinals, 2 the final. */
+  teams: number
+  /** Matches per tie: 2 is home and away. */
+  legs: number
+  tieRule: 'better_seed' | 'penalties'
+  /** False until the round before is decided: no ties yet. */
+  drawn: boolean
+  ties: PublicPlayoffTie[]
+  /** Teams that go straight to the next round. */
+  byes: string[]
+}
+
+export type PublicPlayoff = {
+  totalRounds: number
+  /** Every round, also the ones not drawn yet. */
+  rounds: PublicPlayoffRound[]
+  championTeamId: string | null
 }
 
 export type PublicTournamentStanding = {
@@ -133,11 +181,14 @@ export type PublicTournament = {
   startDate: string
   endDate: string
   legs: number
+  /** Rounds (jornadas) of the regular season. */
   rounds: number
   url: string
   teams: PublicTournamentTeam[]
   matches: PublicTournamentMatch[]
   standings: PublicTournamentStanding[]
+  /** Null until the club starts the liguilla. */
+  playoff: PublicPlayoff | null
 }
 
 type BackendApiError = {
