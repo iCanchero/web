@@ -211,7 +211,9 @@ export function matchNote(
 export function getTournamentSummary(tournament: PublicTournament) {
   const { played, total, finished } = progress(tournament)
   const champion = tournament.teams.find(
-    (team) => team.id === tournament.playoff?.championTeamId,
+    (team) =>
+      team.id ===
+      (tournament.championTeamId ?? tournament.playoff?.championTeamId),
   )
   const playoff = currentPlayoffRound(tournament)
   const state =
@@ -219,13 +221,15 @@ export function getTournamentSummary(tournament: PublicTournament) {
       ? 'Torneo cancelado'
       : champion
         ? `Campeón: ${champion.name}`
-        : playoff
-          ? `Liguilla · ${playoffRoundName(playoff.teams)}`
-          : finished
-            ? 'Fase regular terminada'
-            : played === 0
-              ? `${total} partidos`
-              : `Jornada ${currentRound(tournament)} de ${tournament.rounds}`
+        : tournament.status === 'finished'
+          ? 'Torneo terminado'
+          : playoff
+            ? `Liguilla · ${playoffRoundName(playoff.teams)}`
+            : finished
+              ? 'Fase regular terminada'
+              : played === 0
+                ? `${total} partidos`
+                : `Jornada ${currentRound(tournament)} de ${tournament.rounds}`
   return {
     title: `${tournament.name} · ${tournament.club.name}`,
     description: `${state}. ${tournament.playoff ? 'Liguilla, tabla' : 'Tabla'}, partidos y equipos en iCanchero.`,

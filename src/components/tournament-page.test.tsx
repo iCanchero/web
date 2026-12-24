@@ -229,6 +229,21 @@ describe('TournamentPage', () => {
     })
   })
 
+  it('names the champion of a league the club closed without a liguilla', () => {
+    renderPage({ status: 'finished', championTeamId: 'a' })
+
+    expect(screen.getByText('Terminado')).toBeInTheDocument()
+    expect(screen.getByText('Campeón: Tigres')).toBeInTheDocument()
+    expect(screen.queryByText(/Fase regular terminada/)).not.toBeInTheDocument()
+    expect(
+      getTournamentSummary({
+        ...tournament,
+        status: 'finished',
+        championTeamId: 'a',
+      }).description,
+    ).toBe('Campeón: Tigres. Tabla, partidos y equipos en iCanchero.')
+  })
+
   describe('liguilla', () => {
     const leg = (
       id: string,
