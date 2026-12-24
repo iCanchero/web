@@ -55,6 +55,175 @@ export type DeletionConfirmedResponse = {
   message: string
 }
 
+/** What anyone with a team or roster spot link can see. */
+export type TournamentInvite = {
+  /** `spot` is for one player; anyone can use a `team` link. */
+  kind: 'team' | 'spot'
+  status: 'open' | 'taken' | 'full' | 'closed'
+  teamName: string
+  /** "#rrggbb" */
+  color: string | null
+  tournament: {
+    name: string
+    clubName: string
+    startDate: string
+    endDate: string
+  }
+  playerName: string | null
+  shirtNumber: number | null
+}
+
+/** "HH:mm" on the real calendar day. */
+export type TournamentMatchTime = {
+  date: string
+  startTime: string
+  endTime: string
+  courtName: string
+}
+
+export type PublicTournamentTeam = {
+  id: string
+  name: string
+  color: string | null
+  withdrawn: boolean
+  players: number
+  /** Relámpago only: "A", "B"… */
+  group?: string | null
+}
+
+export type PublicTournamentMatch = {
+  id: string
+  round: number
+  homeTeamId: string
+  awayTeamId: string
+  status: 'scheduled' | 'played' | 'forfeit' | 'postponed' | 'cancelled'
+  /** Null while it waits for a new court time. */
+  time: TournamentMatchTime | null
+  homeScore: number | null
+  awayScore: number | null
+  forfeitedByTeamId: string | null
+  /** It already started and the club hasn't entered the score yet. */
+  resultPending: boolean
+  /** The regular season or the liguilla. Round counts within the stage. */
+  stage: 'league' | 'playoff'
+  /** Liguilla only: its tie, and 1 or 2 within it. */
+  tieId: string | null
+  leg: number | null
+  /** The shootout that settled a level tie, on its last match. */
+  homePenalties: number | null
+  awayPenalties: number | null
+}
+
+/** Two teams of a liguilla round. Seeds are places in the table when it started. */
+export type PublicPlayoffTie = {
+  id: string
+  position: number
+  highSeedTeamId: string
+  highSeed: number
+  lowSeedTeamId: string
+  lowSeed: number
+  /** Goals over the matches with a result. */
+  highGoals: number
+  lowGoals: number
+  /** Null until it's settled. */
+  winnerTeamId: string | null
+  decidedBy:
+    'score' | 'better_seed' | 'penalties' | 'forfeit' | 'withdrawn' | null
+  /** In leg order. */
+  matchIds: string[]
+}
+
+export type PublicPlayoffRound = {
+  round: number
+  /** Bracket size: 8 is the quarterfinals, 2 the final. */
+  teams: number
+  /** Matches per tie: 2 is home and away. */
+  legs: number
+  tieRule: 'better_seed' | 'penalties'
+  /** False until the round before is decided: no ties yet. */
+  drawn: boolean
+  ties: PublicPlayoffTie[]
+  /** Teams that go straight to the next round. */
+  byes: string[]
+  /**
+   * Fixed bracket only: the round top to bottom, a tie's id or a bye's team id.
+   * The winners of the first two meet next, then the following two, and so on.
+   */
+  path?: string[]
+}
+
+export type PublicPlayoff = {
+  totalRounds: number
+  /** Every round, also the ones not drawn yet. */
+  rounds: PublicPlayoffRound[]
+  championTeamId: string | null
+}
+
+export type PublicTournamentStanding = {
+  teamId: string
+  position: number
+  played: number
+  won: number
+  drawn: number
+  lost: number
+  goalsFor: number
+  goalsAgainst: number
+  points: number
+  /** Relámpago only: the group this row ranks in. */
+  group?: string | null
+  /**
+   * Relámpago with wildcards only: the team's place among the next-placed
+   * teams of every group (the thirds); null for everyone else.
+   */
+  wildcardRank?: number | null
+  /** Only counted when cards break ties. */
+  yellows?: number
+  reds?: number
+}
+
+/** A tournament whose schedule is out. Anyone can see it: no rosters, no phones. */
+export type PublicTournament = {
+  id: string
+  name: string
+  description: string | null
+  sportKey: string
+  /** finished: the liguilla has a champion, or the club closed a league without one. */
+  status: 'published' | 'finished' | 'cancelled'
+  club: {
+    name: string
+    slug: string
+    logoUrl: string | null
+    address: string
+    mapsLink: string | null
+  }
+  startDate: string
+  endDate: string
+  legs: number
+  /** Rounds (jornadas) of the regular season. */
+  rounds: number
+  url: string
+  teams: PublicTournamentTeam[]
+  matches: PublicTournamentMatch[]
+  standings: PublicTournamentStanding[]
+  /** Null until the club starts the liguilla. */
+  playoff: PublicPlayoff | null
+  /** Once finished: the liguilla's champion, or the top of the table without a liguilla. */
+  championTeamId?: string | null
+  /**
+   * groups: a relámpago, with one table per group and a knockout instead of a liguilla.
+   * knockout: only the bracket, so there are no standings.
+   */
+  format?: 'league' | 'groups' | 'knockout'
+  /** Relámpago only: teams of each group that go to the knockout. */
+  groupAdvance?: number | null
+  /** Relámpago only: the best next-placed teams (thirds) that also go. 0 for none. */
+  groupWildcards?: number
+  /** fixed: winners follow their side. reseeded: the best left plays the worst each round. */
+  bracketMode?: 'fixed' | 'reseeded'
+  /** What breaks a tie in the table after goal difference and goals scored. */
+  tiebreak?: 'head_to_head' | 'cards'
+}
+
 type BackendApiError = {
   title?: unknown
   detail?: unknown
@@ -277,6 +446,8 @@ export type PlayersApi = {
   getDeletionStatus: () => Promise<DeletionStatusResponse>
   requestAccountDeletion: () => Promise<DeletionRequestResponse>
   confirmAccountDeletion: (code: string) => Promise<DeletionConfirmedResponse>
+  getTournamentInvite: (token: string) => Promise<TournamentInvite>
+  getTournament: (id: string) => Promise<PublicTournament>
 }
 
 export const playersApi: PlayersApi = {
@@ -344,6 +515,19 @@ export const playersApi: PlayersApi = {
       method: 'POST',
       authenticated: true,
       body: { code: code.trim() },
+    })
+  },
+
+  getTournamentInvite(token: string) {
+    return request<TournamentInvite>(
+      `tournaments/invites/${encodeURIComponent(token)}/preview`,
+      { method: 'GET' },
+    )
+  },
+
+  getTournament(id: string) {
+    return request<PublicTournament>(`tournaments/${encodeURIComponent(id)}`, {
+      method: 'GET',
     })
   },
 }
