@@ -3,6 +3,7 @@ import type {
   PublicPlayoffTie,
   PublicTournament,
   PublicTournamentMatch,
+  PublicTournamentStanding,
   PublicTournamentTeam,
 } from '@/lib/players-api'
 
@@ -96,6 +97,45 @@ export function playoffRoundWithArticle(teams: number) {
       return `los ${playoffRoundName(teams).toLowerCase()}`
   }
 }
+
+/**
+ * Who can meet in the round after this one in a fixed bracket, before it's
+ * drawn: the winners of neighbouring ties. Empty when it's drawn again each round.
+ */
+export function nextTies(
+  round: PublicPlayoffRound | undefined,
+  name: (teamId: string) => string,
+): [string, string][] {
+  const path = round?.path ?? []
+  const side = (id: string) => {
+    const tie = round?.ties.find((each) => each.id === id)
+    if (!tie) return name(id)
+    return tie.winnerTeamId
+      ? name(tie.winnerTeamId)
+      : `Ganador ${name(tie.highSeedTeamId)}–${name(tie.lowSeedTeamId)}`
+  }
+  return Array.from({ length: Math.floor(path.length / 2) }, (_, index) => [
+    side(path[2 * index]),
+    side(path[2 * index + 1]),
+  ])
+}
+
+/** "Los empates se rompen por…", under the table. */
+export const tiebreakCopy = (tiebreak?: 'head_to_head' | 'cards') =>
+  tiebreak === 'cards'
+    ? 'Los empates se rompen por diferencia de goles, goles a favor, menos amarillas y menos rojas.'
+    : 'Los empates se rompen por diferencia de goles, goles a favor y después los partidos entre ellos.'
+
+/** How a round that isn't drawn yet gets its teams. */
+export const undrawnCopy = (
+  previous: PublicPlayoffRound | undefined,
+  mode?: 'fixed' | 'reseeded',
+) =>
+  !previous
+    ? 'Se arma al terminar la fase regular.'
+    : mode === 'fixed'
+      ? `Las llaves ya están definidas: se juega al terminar ${playoffRoundWithArticle(previous.teams)}.`
+      : `Se arma al terminar ${playoffRoundWithArticle(previous.teams)}: el mejor de la tabla que siga vivo juega contra el peor.`
 
 /** "Ida" or "Vuelta" in a home-and-away tie; null for a single match. */
 export const legName = (leg: number | null, legs: number) =>
@@ -207,6 +247,91 @@ export function matchNote(
   }
 }
 
+/** A relámpago plays groups and then a knockout. */
+export const isRelampago = (tournament: Pick<PublicTournament, 'format'>) =>
+  tournament.format === 'groups'
+
+/** "Liguilla", or "Eliminatoria" after a relámpago's groups. */
+export const playoffStageName = (
+  tournament: Pick<PublicTournament, 'format'>,
+) => (isRelampago(tournament) ? 'Eliminatoria' : 'Liguilla')
+
+/** "Fase regular", or "Fase de grupos" in a relámpago. */
+export const firstStageName = (tournament: Pick<PublicTournament, 'format'>) =>
+  isRelampago(tournament) ? 'Fase de grupos' : 'Fase regular'
+
+/**
+ * How a knockout seed reads: "3°", or in a relámpago the team's place and
+ * group ("1A", "2B"), which is what crossed the first round.
+ */
+export function seedLabel(
+  tournament: Pick<PublicTournament, 'format' | 'standings'>,
+  teamId: string,
+  seed: number,
+) {
+  const row = isRelampago(tournament)
+    ? tournament.standings.find((each) => each.teamId === teamId)
+    : undefined
+  return row?.group ? `${row.position}${row.group}` : `${seed}°`
+}
+
+/** "Grupo A" for a relámpago's group match, by its home team. */
+export const groupName = (
+  tournament: Pick<PublicTournament, 'format'>,
+  team: { group?: string | null } | undefined,
+) => (isRelampago(tournament) && team?.group ? `Grupo ${team.group}` : null)
+
+const PLACES = ['segundo', 'tercero', 'cuarto', 'quinto']
+
+/** "Mejores terceros": a relámpago's next-placed teams, ranked across groups. */
+export const wildcardsTitle = (advance: number) =>
+  `Mejores ${PLACES[advance - 1]}s`
+
+/** "También pasan los 2 mejores terceros." */
+export const wildcardsCopy = (advance: number, count: number) =>
+  count === 1
+    ? `También pasa el mejor ${PLACES[advance - 1]}.`
+    : `También pasan los ${count} mejores ${PLACES[advance - 1]}s.`
+
+export type StandingTable = {
+  key: string
+  title: string | null
+  /** tag: a wildcard's own place and group, "3A". */
+  rows: (PublicTournamentStanding & { tag?: string })[]
+}
+
+/**
+ * The table, or a relámpago's one per group in group order, then its best
+ * next-placed teams when they can go too: their place across groups as
+ * position, each with its own place and group ("3A").
+ */
+export function standingGroups(tournament: PublicTournament): StandingTable[] {
+  if (!isRelampago(tournament))
+    return [{ key: 'all', title: null, rows: tournament.standings }]
+  const groups = [
+    ...new Set(tournament.standings.map((row) => row.group ?? '')),
+  ].sort()
+  const tables: StandingTable[] = groups.map((group) => ({
+    key: group,
+    title: group ? `Grupo ${group}` : null,
+    rows: tournament.standings.filter((row) => (row.group ?? '') === group),
+  }))
+  const wild = tournament.standings
+    .filter((row) => row.wildcardRank != null)
+    .sort((a, b) => a.wildcardRank! - b.wildcardRank!)
+  if ((tournament.groupWildcards ?? 0) > 0 && wild.length > 0)
+    tables.push({
+      key: 'wildcards',
+      title: wildcardsTitle(tournament.groupAdvance ?? 1),
+      rows: wild.map((row) => ({
+        ...row,
+        position: row.wildcardRank!,
+        tag: `${row.position}${row.group}`,
+      })),
+    })
+  return tables
+}
+
 /** The page's title, and what WhatsApp shows under it. */
 export function getTournamentSummary(tournament: PublicTournament) {
   const { played, total, finished } = progress(tournament)
@@ -224,14 +349,14 @@ export function getTournamentSummary(tournament: PublicTournament) {
         : tournament.status === 'finished'
           ? 'Torneo terminado'
           : playoff
-            ? `Liguilla · ${playoffRoundName(playoff.teams)}`
+            ? `${playoffStageName(tournament)} · ${playoffRoundName(playoff.teams)}`
             : finished
-              ? 'Fase regular terminada'
+              ? `${firstStageName(tournament)} terminada`
               : played === 0
                 ? `${total} partidos`
                 : `Jornada ${currentRound(tournament)} de ${tournament.rounds}`
   return {
     title: `${tournament.name} · ${tournament.club.name}`,
-    description: `${state}. ${tournament.playoff ? 'Liguilla, tabla' : 'Tabla'}, partidos y equipos en iCanchero.`,
+    description: `${state}. ${tournament.playoff ? `${playoffStageName(tournament)}, tabla` : 'Tabla'}, partidos y equipos en iCanchero.`,
   }
 }

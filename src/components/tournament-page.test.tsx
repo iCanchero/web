@@ -229,6 +229,60 @@ describe('TournamentPage', () => {
     })
   })
 
+  it('gives each group of a relámpago its own table', () => {
+    const [tigres, pumas] = tournament.standings
+    renderPage({
+      format: 'groups',
+      groupAdvance: 1,
+      standings: [
+        { ...tigres, group: 'A' },
+        { ...pumas, group: 'B', position: 1 },
+      ],
+    })
+
+    const groupA = screen.getByRole('region', { name: 'Grupo A' })
+    const groupB = screen.getByRole('region', { name: 'Grupo B' })
+    expect(within(groupA).getByText('Tigres')).toBeInTheDocument()
+    expect(within(groupB).getByText('Pumas')).toBeInTheDocument()
+    expect(
+      within(groupB).getByText(
+        /El primero de cada grupo pasa a la eliminatoria/,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('ranks the best runners-up of a relámpago in their own table', () => {
+    const [tigres, pumas] = tournament.standings
+    renderPage({
+      format: 'groups',
+      groupAdvance: 1,
+      groupWildcards: 1,
+      standings: [
+        { ...tigres, group: 'A', position: 2, wildcardRank: 1 },
+        { ...pumas, group: 'B', position: 2, wildcardRank: 2 },
+      ],
+    })
+
+    const wild = screen.getByRole('region', { name: 'Mejores segundos' })
+    const rows = within(wild).getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent(/^1Tigres2A/)
+    expect(rows[1]).toHaveTextContent(/^2Pumas2B/)
+    expect(
+      within(wild).getByText(/También pasa el mejor segundo\./),
+    ).toBeInTheDocument()
+  })
+
+  it('says which group each relámpago match is in', () => {
+    renderPage({
+      format: 'groups',
+      groupAdvance: 1,
+      teams: tournament.teams.map((team) => ({ ...team, group: 'A' })),
+    })
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Partidos' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Partidos' }))
+    expect(screen.getAllByText(/^Grupo A · /).length).toBeGreaterThan(0)
+  })
+
   it('names the champion of a league the club closed without a liguilla', () => {
     renderPage({ status: 'finished', championTeamId: 'a' })
 
@@ -337,6 +391,37 @@ describe('TournamentPage', () => {
       },
     }
 
+    it('shows who can meet next in a fixed bracket', () => {
+      const [first, final] = semis.playoff!.rounds
+      renderPage({
+        ...semis,
+        bracketMode: 'fixed',
+        playoff: {
+          ...semis.playoff!,
+          rounds: [{ ...first, path: ['s1', 's2'] }, final],
+        },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Final' }))
+      expect(screen.getByText('Ganador Pumas–Lobos')).toBeInTheDocument()
+      expect(screen.queryByText('Por definir')).toBeNull()
+      expect(screen.getByText(/Las llaves ya están definidas/)).toBeVisible()
+    })
+
+    it('shows cards in the table when they break ties', () => {
+      renderPage({
+        tiebreak: 'cards',
+        standings: tournament.standings.map((row, index) => ({
+          ...row,
+          yellows: index === 0 ? 7 : 0,
+          reds: 0,
+        })),
+      })
+      fireEvent.click(screen.getByRole('tab', { name: 'Tabla' }))
+      expect(screen.getByRole('columnheader', { name: 'TA' })).toBeVisible()
+      expect(screen.getByRole('cell', { name: '7' })).toBeVisible()
+      expect(screen.getByText(/menos amarillas y menos rojas/)).toBeVisible()
+    })
+
     it('opens on the bracket at the round being played', () => {
       renderPage(semis)
 
@@ -363,6 +448,42 @@ describe('TournamentPage', () => {
         getTournamentSummary({ ...tournament, ...semis }).description,
       ).toBe(
         'Liguilla · Semifinal. Liguilla, tabla, partidos y equipos en iCanchero.',
+      )
+    })
+
+    it('calls a relámpago second stage a knockout', () => {
+      const [first] = tournament.standings
+      const place = (teamId: string, group: string, position: number) => ({
+        ...first,
+        teamId,
+        group,
+        position,
+      })
+      const relampago = {
+        ...semis,
+        format: 'groups' as const,
+        groupAdvance: 2,
+        standings: [
+          place('a', 'A', 1),
+          place('b', 'A', 2),
+          place('c', 'B', 1),
+          place('d', 'B', 2),
+        ],
+      }
+      renderPage(relampago)
+      // Seeds read as place and group.
+      expect(screen.getAllByText('1A').length).toBeGreaterThan(0)
+      expect(screen.queryByText(/^\d°$/)).not.toBeInTheDocument()
+
+      expect(screen.getByRole('tab', { name: 'Eliminatoria' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
+      expect(screen.getByText('Eliminatoria · Semifinal')).toBeInTheDocument()
+      expect(
+        getTournamentSummary({ ...tournament, ...relampago }).description,
+      ).toBe(
+        'Eliminatoria · Semifinal. Eliminatoria, tabla, partidos y equipos en iCanchero.',
       )
     })
 

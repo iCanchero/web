@@ -87,6 +87,8 @@ export type PublicTournamentTeam = {
   color: string | null
   withdrawn: boolean
   players: number
+  /** Relámpago only: "A", "B"… */
+  group?: string | null
 }
 
 export type PublicTournamentMatch = {
@@ -143,6 +145,11 @@ export type PublicPlayoffRound = {
   ties: PublicPlayoffTie[]
   /** Teams that go straight to the next round. */
   byes: string[]
+  /**
+   * Fixed bracket only: the round top to bottom, a tie's id or a bye's team id.
+   * The winners of the first two meet next, then the following two, and so on.
+   */
+  path?: string[]
 }
 
 export type PublicPlayoff = {
@@ -162,6 +169,16 @@ export type PublicTournamentStanding = {
   goalsFor: number
   goalsAgainst: number
   points: number
+  /** Relámpago only: the group this row ranks in. */
+  group?: string | null
+  /**
+   * Relámpago with wildcards only: the team's place among the next-placed
+   * teams of every group (the thirds); null for everyone else.
+   */
+  wildcardRank?: number | null
+  /** Only counted when cards break ties. */
+  yellows?: number
+  reds?: number
 }
 
 /** A tournament whose schedule is out. Anyone can see it: no rosters, no phones. */
@@ -192,6 +209,16 @@ export type PublicTournament = {
   playoff: PublicPlayoff | null
   /** Once finished: the liguilla's champion, or the top of the table without a liguilla. */
   championTeamId?: string | null
+  /** groups: a relámpago, with one table per group and a knockout instead of a liguilla. */
+  format?: 'league' | 'groups'
+  /** Relámpago only: teams of each group that go to the knockout. */
+  groupAdvance?: number | null
+  /** Relámpago only: the best next-placed teams (thirds) that also go. 0 for none. */
+  groupWildcards?: number
+  /** fixed: winners follow their side. reseeded: the best left plays the worst each round. */
+  bracketMode?: 'fixed' | 'reseeded'
+  /** What breaks a tie in the table after goal difference and goals scored. */
+  tiebreak?: 'head_to_head' | 'cards'
 }
 
 type BackendApiError = {
